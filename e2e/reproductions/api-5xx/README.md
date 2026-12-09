@@ -50,7 +50,7 @@ HTTP 状态；遇到 HTML 时 `current_service_error_rpc_result` 返回空值。
 （依赖见 `e2e/mitmproxy/requirements.txt`）。提供 `GITHUB_TOKEN`、`TESTING_API_TOKEN`；
 本机也可通过 `CLRN_TESTING_DEPLOYMENT_FILE` 从既有 staging 部署文件读取测试令牌。
 
-另外准备未修改的 `kevinanew/centrifugo_gateway_flask` 源码，固定提交
+另外准备未修改的 `ac-gp/centrifugo_gateway_flask` 源码，固定提交
 `e9be071eff77e1c767e63e36288935830b6dc6d3`，并按该仓库依赖准备 `.venv/bin/python`。
 设置 `CLRN_GATEWAY_SOURCE_ROOT` 为源码根目录；默认查找 `~/github/kevinanew/centrifugo_gateway_flask`。
 启动器校验提交和源码改动，只在本轮进程加载原始 Blueprint，退出后回收本机服务器及私有日志。

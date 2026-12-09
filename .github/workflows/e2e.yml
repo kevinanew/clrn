@@ -102,7 +102,7 @@ jobs:
       - name: 检出固定版本的原版网关
         uses: actions/checkout@v4
         with:
-          repository: kevinanew/centrifugo_gateway_flask
+          repository: ac-gp/centrifugo_gateway_flask
           ref: e9be071eff77e1c767e63e36288935830b6dc6d3
           path: .clrn-5xx-gateway
           ssh-key: ${{ secrets.CLRN_GATEWAY_CHECKOUT_KEY }}

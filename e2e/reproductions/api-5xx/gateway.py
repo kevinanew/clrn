@@ -82,7 +82,7 @@ def provenance(source):
     if subprocess.check_output(["git", "diff", "HEAD", "--", "src"], cwd=source):
         raise RuntimeError("网关源码存在本地修改")
     files = ["apps/gateway/views.py", "apps/gateway/utils.py", "apps/gateway/serializers.py"]
-    return {"repository": "kevinanew/centrifugo_gateway_flask", "commit": revision,
+    return {"repository": "ac-gp/centrifugo_gateway_flask", "commit": revision,
             "sourceSha256": {name: hashlib.sha256((source / "src" / name).read_bytes()).hexdigest() for name in files}}
 
 
