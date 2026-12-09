@@ -91,6 +91,36 @@ jobs:
           github-token: ${{ github.token }}
       - name: 运行端到端测试
         run: node ../scripts/with-release-web-server.mjs npm test
+      - name: 检查 5xx 回归使用的网关只读凭据
+        env:
+          CLRN_GATEWAY_CHECKOUT_KEY: ${{ secrets.CLRN_GATEWAY_CHECKOUT_KEY }}
+        run: |
+          test -n "$CLRN_GATEWAY_CHECKOUT_KEY" || {
+            echo "::error::缺少 CLRN_GATEWAY_CHECKOUT_KEY，无法读取固定版本的网关源码。"
+            exit 1
+          }
+      - name: 检出固定版本的原版网关
+        uses: actions/checkout@v4
+        with:
+          repository: kevinanew/centrifugo_gateway_flask
+          ref: e9be071eff77e1c767e63e36288935830b6dc6d3
+          path: .clrn-5xx-gateway
+          ssh-key: ${{ secrets.CLRN_GATEWAY_CHECKOUT_KEY }}
+          persist-credentials: false
+      - name: 配置网关依赖工具
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: 安装固定网关依赖
+        working-directory: .clrn-5xx-gateway
+        run: uv sync --frozen --no-dev --python 3.13.13
+      - name: 运行入座 5xx 回归
+        working-directory: .
+        env:
+          CLRN_GATEWAY_SOURCE_ROOT: ${{ github.workspace }}/.clrn-5xx-gateway
+          CLRN_RELEASE_RECORD: ${{ inputs.release_record || '' }}
+          TESTING_API_TOKEN: ${{ secrets.TESTING_API_TOKEN }}
+        run: node e2e/reproductions/api-5xx/run.mjs
       - name: 上传失败报告
         if: failure()
         uses: actions/upload-artifact@v4

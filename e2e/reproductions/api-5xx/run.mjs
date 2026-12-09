@@ -10,11 +10,13 @@ import { readTestingApiToken } from '../../../scripts/prepare-test-account.mjs';
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 
 /**
- * 启动既有账号和 Web Server 包装器，转发取消并保留实际退出码。
+ * 复用已准备的 CI 账号或在本机领取一个，转发取消并保留实际退出码。
  * @param environment - 只经进程环境传递的令牌和固定版本。
+ * @param ci - CI 已在作业级独占锁下准备账号。
  */
-async function execute(environment) {
-  const child = spawn(process.execPath, ['scripts/with-test-account.mjs', '--', process.execPath,
+async function execute(environment, ci) {
+  const account = ci ? [] : ['scripts/with-test-account.mjs', '--', process.execPath];
+  const child = spawn(process.execPath, [...account,
     'scripts/with-release-web-server.mjs', 'python3', 'e2e/reproductions/api-5xx/gateway.py', '--',
     process.execPath, 'e2e/node_modules/playwright/cli.js',
     'test', '--config', 'e2e/reproductions/api-5xx/playwright.config.ts', ...process.argv.slice(2)],
@@ -36,13 +38,32 @@ async function execute(environment) {
   }
 }
 
+/**
+ * CI 复用现有校验后的静态包，本地按原方式校验和下载。
+ * @param content - 本轮固定部署记录。
+ * @param ci - 当前在 GitHub Actions 中执行。
+ */
+async function testRelease(content, ci) {
+  if (!ci) return prepareReleaseWeb({ content, token: process.env.GITHUB_TOKEN });
+  const { sha, artifact } = JSON.parse(content);
+  const { CLRN_RELEASE_WEB_ROOT: webRoot, CLRN_EXPECTED_APPLICATION_COMMIT: commit,
+    CLRN_RELEASE_TAG: releaseTag, E2E_CREATION_USERNAME: username, E2E_CREATION_PASSWORD: password } = process.env;
+  const prepared = [webRoot, username, password, /^[a-f0-9]{40}$/.test(commit || ''), commit === sha,
+    releaseTag, releaseTag === artifact?.release_tag, /^[a-f0-9]{64}$/.test(artifact?.sha256 || '')];
+  if (!prepared.every(Boolean)) {
+    throw new Error('CI 未准备本轮固定 Release 或独占测试账号');
+  }
+  return { webRoot, commit, releaseTag, sha256: artifact.sha256 };
+}
+
 /** 核实固定构建后运行；保留每轮独立证据，结束时删除下载的静态文件。 */
 async function main() {
   const deploymentFile = process.env.CLRN_TESTING_DEPLOYMENT_FILE;
   const token = await readTestingApiToken(process.env,
     deploymentFile ? pathToFileURL(resolve(deploymentFile)) : undefined);
   const content = process.env.CLRN_RELEASE_RECORD || await readFile(new URL('../../../deployments/staging.json', import.meta.url), 'utf8');
-  const release = await prepareReleaseWeb({ content, token: process.env.GITHUB_TOKEN });
+  const ci = process.env.GITHUB_ACTIONS === 'true';
+  const release = await testRelease(content, ci);
   const runId = `${Date.now()}-${process.pid}`;
   const output = resolve(repository, 'e2e/test-results/api-5xx', runId);
   try {
@@ -64,8 +85,10 @@ async function main() {
     console.log(`本轮证据：e2e/test-results/api-5xx/${runId}`);
     return await execute({ ...process.env, TESTING_API_TOKEN: token, CLRN_5XX_RUN_ID: runId,
       CLRN_RELEASE_WEB_ROOT: release.webRoot, CLRN_EXPECTED_APPLICATION_COMMIT: release.commit,
-      CLRN_RELEASE_TAG: release.releaseTag });
-  } finally { await rm(dirname(release.webRoot), { recursive: true, force: true }); }
+      CLRN_RELEASE_TAG: release.releaseTag }, ci);
+  } finally {
+    if (!ci) await rm(dirname(release.webRoot), { recursive: true, force: true });
+  }
 }
 
 main().then(/** 保留真实产品测试结果。
