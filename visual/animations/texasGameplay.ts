@@ -31,9 +31,7 @@ export async function texasGameplay(session: TableSession, proxy: TexasProxy, in
   await captureShowdown(session, proxy, info, captureTimeline);
   if (control) return;
   await captureAfterShowdown(session, proxy, info, captureTimeline);
-  if (process.env.CLRN_AUTO_CALL_REPLAY === '1') {
-    await verifyAutoCall(session, proxy, info);
-  }
+  await verifyAutoCall(session, proxy, info);
 }
 
 /**
