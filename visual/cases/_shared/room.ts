@@ -63,26 +63,31 @@ async function readDiamondBalance(request: APIRequestContext, account: Account):
  * 确认建房钻石足够，仅允许为受支持的测试账号补充余额。
  * @param request - Web 或原生测试使用的真实 API 请求客户端。
  * @param account - 包含用户 ID、账号接口与认证信息的会话。
+ * @param topUpRequest - 执行补钻并读取业务响应的客户端。
  */
-export async function ensureRoomBalance(request: APIRequestContext, account: Account): Promise<void> {
+export async function ensureRoomBalance(request: APIRequestContext, account: Account,
+  topUpRequest = fetchRequestJson): Promise<void> {
   if (await readDiamondBalance(request, account) >= 10) return;
   if (!canTopUpVisualAccount(account.username)) {
     throw new Error('仅允许为本轮使用的固定视觉测试账号自动补钻');
   }
   const token = process.env.TESTING_API_TOKEN?.trim();
   if (!token) throw new Error('账号不足 10 钻；需要 TESTING_API_TOKEN 为 staging 测试账号补钻');
-  const { body, status } = await fetchRequestJson(`https://api.shafayouxi.org/public/v1/wallet/${account.userId}/set_balance/testing`, {
+  const { body, status } = await topUpRequest(`https://api.shafayouxi.org/public/v1/wallet/${account.userId}/set_balance/testing`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Testing-Api-Token': token },
     body: JSON.stringify({ currency_name: 'diamond', balance: '60' }),
     redirect: 'error',
     signal: AbortSignal.timeout(15_000),
   }, 'room-top-up-diamonds');
-  if (body.result?.wallet_id !== account.userId
-    || body.result?.currency_name !== 'diamond' || Number(body.result?.balance) !== 60) {
+  const result = body.result ?? {};
+  if (result.wallet_id !== account.userId
+    || result.currency_name !== 'diamond' || Number(result.balance) !== 60) {
     throw requestFailure('room-top-up-diamonds', 'invalid-response', status);
   }
-  await expect.poll(/** 重复读取`readDiamondBalance(request, account)`，直到满足外层等待断言。 */ () => readDiamondBalance(request, account)).toBe(60);
+  // 前一房间的异步退款可能在补钻后入账，确认可用余额达到目标即可。
+  await expect.poll(/** 读取退款可能已入账的钱包余额。 */ () => readDiamondBalance(request, account))
+    .toBeGreaterThanOrEqual(60);
 }
 
 /**
