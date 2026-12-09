@@ -92,7 +92,7 @@ class SitServerErrorsTest(unittest.TestCase):
         flow = socket_message(command())
         asyncio.run(self.proxy.websocket_message(flow))
         self.assertFalse(flow.websocket.messages[-1].dropped)
-        self.assertEqual(self.proxy.events, [])
+        self.assertEqual(self.proxy.events[-1]["source"], "upstream-sit-request")
         reply = {"id": 41, "result": {"data": {"ok": True}}}
         flow.websocket.messages.append(WebSocketMessage(1, False, json.dumps(reply).encode()))
         asyncio.run(self.proxy.websocket_message(flow))
@@ -100,6 +100,38 @@ class SitServerErrorsTest(unittest.TestCase):
         self.assertTrue(self.proxy.events[-1]["ok"])
         self.assertIsNone(self.proxy.events[-1]["status"])
         self.assertFalse(flow.websocket.messages[-1].dropped)
+
+    def test_recovery_observes_only_the_owners_real_room_publication(self):
+        """只记录真实房间的同一玩家入座发布，且不把顶层 RPC 错误当成 HTTP 成功。"""
+        self.proxy.set_fault({"enabled": False})
+        flow = socket_message(command())
+        asyncio.run(self.proxy.websocket_message(flow))
+        event = {"event": "sit", "player_id": "owned-user", "seat_number": 3, "stack": 100}
+        room = PATH.split("/")[-2]
+        channel = f"texas_holdem|{room}"
+
+        def publication(target, sit):
+            data = {"stream": "texas_holdem", "queue": [sit]}
+            return {"result": {"channel": target, "data": {"data": data}}}
+
+        frames = [
+            publication(channel, {**event, "player_id": "another-user"}),
+            publication("texas_holdem|another-room", event),
+            publication(channel, event),
+            {"id": 41, "error": {"code": 100, "message": "internal server error"}},
+        ]
+        for frame in frames:
+            flow.websocket.messages.append(WebSocketMessage(1, False, json.dumps(frame).encode()))
+            asyncio.run(self.proxy.websocket_message(flow))
+            self.assertFalse(flow.websocket.messages[-1].dropped)
+        request, sit, reply = self.proxy.events
+        self.assertEqual(sit["source"], "upstream-sit-publication")
+        self.assertEqual((sit["seat"], sit["stack"]), (3, 100))
+        self.assertEqual((reply["connection"], reply["commandId"]), (request["connection"], request["commandId"]))
+        self.assertEqual(reply["rpcErrorCode"], 100)
+        self.assertIsNone(reply["status"])
+        self.assertIsNone(reply["ok"])
+        self.assertNotIn("owned-user", json.dumps(self.proxy.events))
 
     def test_header_case_does_not_change_scope(self):
         """真实请求头大小写变化仍按同一账号指纹匹配。"""

@@ -9,8 +9,8 @@ import { withTable } from './table';
 import { expectSeated, submitBuyIn, withNoPageErrors } from './buy-in';
 import { capture } from './capture';
 
-type RpcObservation = { source: string; path: string; status: number | null; ok: boolean | null;
-  commandId: number; seat: number; gatewayVersion: string };
+type RpcObservation = { source: string; path: string; seat: number; status?: number | null; ok?: boolean | null;
+  commandId?: number; connection?: string; rpcErrorCode?: number | null; stack?: number | string };
 type RpcState = { events: RpcObservation[] };
 
 /**
@@ -25,18 +25,47 @@ async function failures(proxy: Mitmproxy, target: string): Promise<RpcObservatio
 }
 
 /**
- * 正常对照和故障恢复都必须收到同一入座方法的真实成功回复。
+ * 正常对照必须收到真实成功回复。
  * @param proxy - 本轮专用代理。
  * @param target - 准确入座路径。
- * @param after - 只接受该事件位置之后的回复。
  */
-async function expectUpstreamSit(proxy: Mitmproxy, target: string, after = 0): Promise<void> {
+async function expectUpstreamSit(proxy: Mitmproxy, target: string): Promise<void> {
   await expect.poll(/** 只接受透传 staging 的当前房间成功回复。 */ async () => {
     const state = await proxy.command<RpcState>('server-errors');
-    return state.events.slice(after).some(/** 旧版缺失的 HTTP 状态不作猜测。
+    return state.events.some(/** 旧版缺失的 HTTP 状态不作猜测。
      * @param event - 脱敏 RPC 事件。 */ event => event.source === 'upstream-rpc'
       && event.path === target && event.ok === true);
   }).toBe(true);
+}
+
+/**
+ * 检查新请求和真实同座发布，只有入座发布先于顶层错误时才接受迟到的 RPC 错误。
+ * @param events - 故障解除后当前房间的请求、回复和发布。
+ * @param seat - 本轮故障请求使用的座位。
+ */
+function recoveredAtSeat(events: RpcObservation[], seat: number): boolean {
+  const [request, duplicate] = events.filter(/**
+   * 找到恢复后发往真实后端的请求。
+   * @param event - 本轮玩家的入座记录。
+   */ function isRecoveryRequest(event) {
+    return event.source === 'upstream-sit-request';
+  });
+  if (!request || duplicate || request.seat !== seat) return false;
+  const following = events.slice(events.indexOf(request) + 1);
+  const publication = following.findIndex(/**
+   * 找到同座且有完整带入的真实入座发布。
+   * @param event - 本轮玩家的入座记录。
+   */ function isSelfSit(event) {
+    return event.source === 'upstream-sit-publication' && event.seat === seat && Number(event.stack) === 100;
+  });
+  const reply = following.findIndex(/**
+   * 只接受同连接和命令编号的实际回复。
+   * @param event - 本轮玩家的入座记录。
+   */ function isMatchingReply(event) {
+    return event.source === 'upstream-rpc' && event.connection === request.connection && event.commandId === request.commandId;
+  });
+  if (publication < 0 || reply < 0) return false;
+  return following[reply].ok === true || (following[reply].rpcErrorCode === 100 && publication < reply);
 }
 
 /**
@@ -61,18 +90,55 @@ async function observeDialog(page: Page, information: TestInfo, attempt: number)
 }
 
 /**
- * 验证故障解除后的真实入座回复及原有筹码，不以注入的成功消息代替。
+ * 验证真实恢复请求、同座推送、100 筹码和回复处理期间无新弹窗。
  * @param page - 仍显示重试弹窗的页面。
  * @param proxy - 已解除故障的代理。
  * @param roomId - 准确故障房间。
+ * @param seat - 故障前已验证的同一座位。
  */
-async function recover(page: Page, proxy: Mitmproxy, roomId: string): Promise<void> {
+async function recover(page: Page, proxy: Mitmproxy, roomId: string, seat: number): Promise<void> {
   const target = `/v10/texas_holdem/room/${roomId}/sit`;
   const before = (await proxy.command<RpcState>('server-errors')).events.length;
   await proxy.command('server-errors', { enabled: false });
-  await page.getByTestId('common-alert-button-retry').click();
-  await expectUpstreamSit(proxy, target, before);
-  await expectSeated(page);
+  const alerts = await page.evaluateHandle(/** 从点击前开始记录弹窗变化，拒绝一闪而过的异常。 */ () => {
+    /** 只查询当前通用弹窗的文案，用于比较状态变化。 */
+    const readAlert = () => document.querySelector('[data-testid="common-alert-message"]')?.textContent;
+    let previous = readAlert();
+    const state = { reopened: false };
+    const observer = new MutationObserver(/** 只记录是否出现新提示，不保存实际文本。 */ () => {
+      const next = readAlert();
+      state.reopened ||= Boolean(next && next !== previous);
+      previous = next;
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return { observer, state };
+  });
+  try {
+    await page.getByTestId('common-alert-button-retry').click();
+    await expect.poll(/** 只接受本轮新请求之后，真实上游的同座推送和匹配回复。 */ async () => {
+      const state = await proxy.command<RpcState>('server-errors');
+      return recoveredAtSeat(state.events.slice(before).filter(/**
+       * 保留当前房间的入座记录。
+       * @param event - 代理记录的入座事件。
+       */ function isCurrentRoom(event) {
+        return event.path === target;
+      }), seat);
+    }).toBe(true);
+    await expectSeated(page);
+    // RPC 错误处理还会异步查询节点状态；在回复后继续观察，避免仅凭瞬时无弹窗通过。
+    await page.waitForTimeout(2_000);
+    expect(await alerts.evaluate(/**
+     * 这段时间内打开又关闭的弹窗也使复测失败。
+     * @param result - 当前浏览器中的弹窗观察记录。
+     */ result => result.state.reopened))
+      .toBe(false);
+  } finally {
+    await alerts.evaluate(/**
+     * 完成后释放本用例的观察器。
+     * @param result - 当前浏览器中的弹窗观察器。
+     */ result => result.observer.disconnect());
+    await alerts.dispose();
+  }
 }
 
 for (const status of [500, 503]) {
@@ -121,7 +187,7 @@ for (const status of [500, 503]) {
              * @param event - 实际 RPC 命令记录。 */ event => event.seat)).toEqual([events[0].seat, events[0].seat, events[0].seat]);
             expect(events.map(/** 不将应用收到的信封状态冒充真实下游 HTTP 状态。
              * @param event - 实际 HTTP 5xx 记录。 */ event => event.status)).toEqual([status, status, status]);
-            await recover(page, serverErrors, roomId);
+            await recover(page, serverErrors, roomId, events[0].seat);
             await capture(page, information.outputPath('recovered.png'));
           });
         } finally {

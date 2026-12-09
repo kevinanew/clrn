@@ -41,9 +41,10 @@ class SitServerErrors(ServerErrors):
         with urllib.request.urlopen(request, timeout=15) as response:
             return json.load(response)
 
-    def record_rpc(self, frame, payload, source, status=None, ok=None):
+    def record_rpc(self, flow, frame, payload, source, status=None, ok=None, error_code=None):
         """只记录本轮路径、座位、协议版本和状态，不记录认证头或响应用户资料。"""
         self.events.append({"at": time.time(), "commandId": frame["id"], "source": source,
+                            "connection": flow.id, "rpcErrorCode": error_code,
                             "path": payload["path"], "seat": payload.get("json", {}).get("seat_number"),
                             "gatewayVersion": payload.get("version", "legacy"), "status": status, "ok": ok})
         self.events = self.events[-100:]
@@ -55,9 +56,10 @@ class SitServerErrors(ServerErrors):
             return False
         if not self.enabled:
             self.pending[(flow.id, frame["id"])] = payload
+            self.record_rpc(flow, frame, payload, "upstream-sit-request")
             return False
         result = await asyncio.to_thread(self.gateway_reply, payload)
-        self.record_rpc(frame, payload, "gateway-5xx", result["upstreamStatus"])
+        self.record_rpc(flow, frame, payload, "gateway-5xx", result["upstreamStatus"])
         reply = {"id": frame["id"], **result["gatewayReply"]}
         ctx.master.commands.call("inject.websocket", flow, True, json.dumps(reply).encode(), True)
         return True
@@ -67,10 +69,33 @@ class SitServerErrors(ServerErrors):
         payload = self.pending.pop((flow.id, frame.get("id")), None)
         if payload is None:
             return
+        error = frame.get("error")
+        if isinstance(error, dict):
+            code = error.get("code")
+            self.record_rpc(flow, frame, payload, "upstream-rpc", error_code=code if type(code) is int else None)
+            return
         data = frame.get("result", {}).get("data", {})
         if isinstance(data, dict):
             body = data.get("json", data)
-            self.record_rpc(frame, payload, "upstream-rpc", data.get("http_code"), body.get("ok"))
+            self.record_rpc(flow, frame, payload, "upstream-rpc", data.get("http_code"), body.get("ok"))
+
+    def observe_publication(self, flow, frame):
+        """只记录本轮房间、当前账号的真实公开入座发布，不改写或注入发布。"""
+        if not self.scope or frame.get("id") or not is_staging(flow.request.host):
+            return
+        result = frame.get("result", {})
+        room_id = self.scope["path"].split("/")[-2]
+        if result.get("channel") != f"texas_holdem|{room_id}":
+            return
+        data = result.get("data", {}).get("data", {})
+        if data.get("stream") != "texas_holdem":
+            return
+        for event in data.get("queue", []):
+            if event.get("event") == "sit" and event.get("player_id") == self.scope["userId"]:
+                self.events.append({"at": time.time(), "source": "upstream-sit-publication",
+                                    "path": self.scope["path"], "seat": event.get("seat_number"),
+                                    "stack": event.get("stack")})
+        self.events = self.events[-100:]
 
     async def websocket_message(self, flow):
         """限定本轮方法和请求后才截取；心跳、订阅及其他命令完整透传。"""
@@ -87,6 +112,7 @@ class SitServerErrors(ServerErrors):
                 continue
             if not message.from_client:
                 self.upstream_frame(flow, frame)
+                self.observe_publication(flow, frame)
             if message.from_client and await self.client_frame(flow, frame):
                 handled = True
             else:
