@@ -853,16 +853,6 @@
       "reason": "现有账号、诊断或视觉辅助控制流；先保持既有行为和回归测试，逐函数迁移，当前复杂度不得增加。"
     },
     {
-      "file": "visual/cases/_shared/room.ts",
-      "rule": "complexity",
-      "line": 66,
-      "column": 8,
-      "message": "Async function 'ensureRoomBalance' has a complexity of 11. Maximum allowed is 10.",
-      "anchor": "4616960966d424ce18da05c7bdf26928cc39a4c76e5dba7a85b1dee0295e119c",
-      "kind": "migration",
-      "reason": "现有账号、诊断或视觉辅助控制流；先保持既有行为和回归测试，逐函数迁移，当前复杂度不得增加。"
-    },
-    {
       "file": "visual/cases/texas-holdem/roomCleanup.test.ts",
       "rule": "quality/no-network-response",
       "line": 2,
