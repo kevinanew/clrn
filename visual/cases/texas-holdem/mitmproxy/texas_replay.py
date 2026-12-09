@@ -20,6 +20,7 @@ class TexasReplay:
         self.self_id = None
         self.created_room_id = None
         self.ui_states = None
+        self.room_action_counts = dict.fromkeys(('fold', 'call', 'all_in'), 0)
 
     def arm_created_room(self, room_id, self_id):
         """将真实创建的房间及当前玩家绑定到德州重放状态。"""
@@ -54,6 +55,7 @@ class TexasReplay:
         self.self_id = None
         self.created_room_id = None
         self.ui_states = None
+        self.room_action_counts = dict.fromkeys(('fold', 'call', 'all_in'), 0)
 
     def is_replay_publication(self, frame):
         """判断推送是否属于当前重放房间的数据流，保留无关帧。"""
@@ -99,6 +101,7 @@ class TexasReplay:
                 message.content = "\n".join(json.dumps(frame) for frame in kept).encode()
                 if not kept:
                     message.drop()
+                self.count_blocked_room_actions(blocked)
                 replies = [{"id": frame["id"], "result": {"data": self.rpc_result(frame)}}
                            for frame in blocked if "id" in frame]
                 if replies:
@@ -133,6 +136,15 @@ class TexasReplay:
         """连接关闭时清除已确认及待确认的房间订阅。"""
         self.subscriptions.pop(flow.id, None)
         self.pending_subscriptions.pop(flow.id, None)
+
+    def count_blocked_room_actions(self, frames):
+        """仅在回放代理拦截并移除请求后，统计本轮牌桌的操作类型。"""
+        prefix = f'/v10/texas_holdem/room/{self.room_id}/game/'
+        for frame in frames:
+            path = frame['params']['data']['path']
+            action = path.rsplit('/', 1)[-1]
+            if path.startswith(prefix) and action in self.room_action_counts:
+                self.room_action_counts[action] += 1
 
     def is_replay_rpc(self, frame):
         """判断 WebSocket RPC 是否为当前重放房间支持的读取或支付动作。"""

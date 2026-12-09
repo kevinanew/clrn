@@ -64,6 +64,34 @@
       }
     ]
   },
+  "texas-auto-call-by-current-bet": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "switch_player",
+        "player_id": "@self",
+        "valid_bets": {
+          "fold": {},
+          "call": {"amount": 20},
+          "all_in": {"amount": 1000}
+        }
+      }
+    ]
+  },
+  "texas-auto-call-by-current-stack": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "switch_player",
+        "player_id": "@self",
+        "valid_bets": {
+          "fold": {},
+          "call": {"amount": 15},
+          "all_in": {"amount": 15}
+        }
+      }
+    ]
+  },
   "texas-gameplay-@action": {
     "stream": "texas_holdem",
     "queue": [

@@ -2,6 +2,7 @@ import { expect, type TestInfo } from '@playwright/test';
 import type { TexasProxy } from '../cases/texas-holdem/proxy';
 import { REPLAY_PLAYER_IDS, restoreTable } from '../cases/texas-holdem/replayData';
 import { restore } from '../cases/texas-holdem/replay';
+import { replayAutoCall } from '../cases/texas-holdem/autoCallReplay';
 import { visible, press } from './appSession';
 import { captureTimeline as compareTimeline, freeze } from './timeline';
 import { advanceCardSpriteClock } from './cardSpriteClock';
@@ -30,6 +31,23 @@ export async function texasGameplay(session: TableSession, proxy: TexasProxy, in
   await captureShowdown(session, proxy, info, captureTimeline);
   if (control) return;
   await captureAfterShowdown(session, proxy, info, captureTimeline);
+  if (process.env.CLRN_AUTO_CALL_REPLAY === '1') {
+    await verifyAutoCall(session, proxy, info);
+  }
+}
+
+/**
+ * 验证预选跟注只发送由本手合法金额决定的请求，沿用已开启的回放房间。
+ * @param session - 本轮真实房间及浏览器。
+ * @param proxy - 拦截并在本地响应本轮牌局操作的代理。
+ * @param info - 本轮报告和证据入口。
+ */
+async function verifyAutoCall(session: TableSession, proxy: TexasProxy, info: TestInfo): Promise<void> {
+  const results = await replayAutoCall(session, proxy);
+  await info.attach('texas-auto-call-rpc.json', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
+  for (const { amounts, expected, observed } of results) {
+    expect.soft(observed, `两手的跟注和全下金额 ${JSON.stringify(amounts)}`).toEqual(expected);
+  }
 }
 
 /**

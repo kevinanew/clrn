@@ -58,6 +58,10 @@ on:
         default: false
   workflow_dispatch:
     inputs:
+      auto_call_replay:
+        description: 在已包含修复的固定 Release 上额外回放德州预选跟注
+        type: boolean
+        default: false
       suite:
         description: 需要验证的动画套件
         type: choice
@@ -122,6 +126,7 @@ jobs:
       VISUAL_SUITE: ${{ matrix.suite }}
       ANIMATION_PART: ${{ matrix.part }}
       CLRN_EXPECTED_APPLICATION_COMMIT: ${{ inputs.expected_application_commit || '' }}
+      CLRN_AUTO_CALL_REPLAY: ${{ inputs.auto_call_replay == true && '1' || '' }}
       TESTING_API_TOKEN: ${{ secrets.TESTING_API_TOKEN }}
     steps:
       - name: 检出代码

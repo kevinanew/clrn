@@ -4,6 +4,8 @@ import path from 'node:path';
 import { type Mitmproxy, type ProxyStatus } from '../../../e2e/helpers/mitmproxy-client';
 import { withMitmproxy } from '../../../e2e/helpers/mitmproxy-session';
 
+export type RoomActionCounts = Record<'fold' | 'call' | 'all_in', number>;
+
 /** 封装德州专用代理的牌局回放、大厅及面板响应控制。 */
 export class TexasProxy {
   /**
@@ -20,7 +22,7 @@ export class TexasProxy {
     return this.proxy.command('diagnostics', undefined, 2000);
   }
   /** 读取当前代理场景、拦截统计及回放状态。 */
-  status(): Promise<ProxyStatus & { replayedMessages: number }> {
+  status(): Promise<ProxyStatus & { replayedMessages: number; roomActionCounts: RoomActionCounts }> {
     return this.proxy.command('status');
   }
   /**

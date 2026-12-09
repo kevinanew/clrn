@@ -147,6 +147,21 @@ class TexasReplayTests(unittest.TestCase):
             self.replay.websocket_message(other_socket)
             self.assertFalse(untouched.dropped)
             self.assertEqual(master.commands.call.call_count, 1)
+            self.assertEqual(self.replay.room_action_counts, {'fold': 0, 'call': 1, 'all_in': 0})
+
+    def test_replay_action_counts_track_only_locally_dropped_actions(self):
+        """统计本地拦截的本轮操作，并在释放房间时清空计数。"""
+        self.replay.arm_created_room(ROOM, SELF)
+        frames = [{'id': index, 'method': 9, 'params': {'data': {
+            'path': f'/v10/texas_holdem/room/{ROOM}/game/test/{action}'}}}
+            for index, action in enumerate(('fold', 'call', 'all_in', 'call'), 1)]
+        msg = message(self.socket, frames)
+        with patch('texas_replay.ctx.master', create=True):
+            self.replay.websocket_message(self.socket)
+        self.assertTrue(msg.dropped)
+        self.assertEqual(self.replay.room_action_counts, {'fold': 1, 'call': 2, 'all_in': 1})
+        self.replay.release()
+        self.assertEqual(self.replay.room_action_counts, {'fold': 0, 'call': 0, 'all_in': 0})
 
     def test_推送过滤保留远程调用与已注入消息(self):
         """验证推送过滤保留远程调用与已注入消息。"""
