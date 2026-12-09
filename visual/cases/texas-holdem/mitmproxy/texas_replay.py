@@ -7,6 +7,7 @@ from mitmproxy import ctx
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 PLAYER_IDS = [f"00000000-0000-4000-8000-{index:012d}" for index in range(1, 5)]
 TABLE_PLAYER_IDS = [f"00000000-0000-4000-8000-{index:012d}" for index in range(1, 9)]
+ROOM_ACTIONS = ('fold', 'check', 'call', 'raise', 'all_in')
 
 
 class TexasReplay:
@@ -20,7 +21,7 @@ class TexasReplay:
         self.self_id = None
         self.created_room_id = None
         self.ui_states = None
-        self.room_action_counts = dict.fromkeys(('fold', 'call', 'all_in'), 0)
+        self.room_action_counts = dict.fromkeys(ROOM_ACTIONS, 0)
 
     def arm_created_room(self, room_id, self_id):
         """将真实创建的房间及当前玩家绑定到德州重放状态。"""
@@ -55,7 +56,7 @@ class TexasReplay:
         self.self_id = None
         self.created_room_id = None
         self.ui_states = None
-        self.room_action_counts = dict.fromkeys(('fold', 'call', 'all_in'), 0)
+        self.room_action_counts = dict.fromkeys(ROOM_ACTIONS, 0)
 
     def is_replay_publication(self, frame):
         """判断推送是否属于当前重放房间的数据流，保留无关帧。"""

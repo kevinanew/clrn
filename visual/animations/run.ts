@@ -17,7 +17,7 @@ const parts: Record<Exclude<typeof selected, 'all'>, Record<string, { files: str
   },
   texas: {
     table: { files: ['texas.spec.ts'], grep: 'texas (panels animations|hall panel animations)' },
-    gameplay: { files: ['texas.spec.ts'], grep: 'texas gameplay animations' },
+    gameplay: { files: ['texas.spec.ts'], grep: 'texas gameplay (animations|auto-call( exact-stack)? regression)' },
     'card-sprite-control': { files: ['cardSpriteControl.spec.ts'] },
     social: { files: ['texas.spec.ts'], grep: 'texas (social|assets) animations' },
   },

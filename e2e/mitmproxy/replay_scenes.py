@@ -10,12 +10,26 @@ PLAYERS = [f'00000000-0000-4000-8000-{index:012d}' for index in range(1, 9)]
 CARDS = ['ah', 'kd', '7c', '2s', 'qs']
 STREETS = {'preflop': 0, 'flop': 3, 'turn': 4, 'river': 5}
 LAYOUTS = {'standard', 'observer', 'full', 'full-pots', 'check', 'all-in-only',
-           'all-in-call', 'shortcut-blinds', 'shortcut-disabled'}
+           'all-in-call', 'shortcut-blinds', 'shortcut-disabled', 'restore-autocall'}
 
 
 def load(game, name):
     """读取指定玩法的 JSON 重放模板。"""
     return json.loads((DATA / f'{game}-{name}.json').read_text())
+
+
+def auto_call_layout(status):
+    """设置一跟到底回放的转牌起始筹码和行动顺序。"""
+    status['pots'] = [60]
+    # 行动顺序需要 Player1 下 15，本人跟注，再由 Player2 加注。
+    status['seats'][1]['player']['player_id'] = PLAYERS[1]
+    status['seats'][2]['player']['player_id'] = PLAYERS[0]
+    previous_actions = ({'name': 'check', 'amount': 0, 'street': 'flop'},
+                        {'name': 'check', 'amount': 0, 'street': 'turn'},
+                        {}, {}, {'name': 'fold', 'amount': 0})
+    for index, (stack, action) in enumerate(zip((1500, 2500, 2000, 880, 840), previous_actions)):
+        status['seats'][index]['player'].update(stack=stack, buy_in=stack,
+                                               last_action=action, is_playing=index < 4)
 
 
 def table(game, self_id, parameters):
@@ -64,6 +78,8 @@ def table(game, self_id, parameters):
                         'stack': 1000 - index * 40, 'buy_in': 1000, 'is_leave': False, 'is_playing': True,
                         'position': positions[index], 'last_action': {'name': 'fold' if index == 3 else 'call', 'amount': 20},
                         'public_hole_card': [], 'hole_card': []} if occupied else None)
+            if layout == 'restore-autocall':
+                auto_call_layout(status)
             if layout == 'full-pots':
                 status['pots'] = [90, 80, 70, 60, 50, 40, 30, 20, 10]
             if layout == 'shortcut-blinds':

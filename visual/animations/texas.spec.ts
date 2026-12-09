@@ -1,3 +1,4 @@
+import { replayAutoCall, replayExactStackAutoCall } from '../cases/texas-holdem/autoCallReplay';
 import { test } from '../cases/texas-holdem/proxy';
 import { withTable } from './tableSession';
 import { tablePanels } from './tablePanels';
@@ -8,15 +9,17 @@ import { texasAssets } from './texasAssets';
 import { texasSocial } from './texasSocial';
 
 for (const [name, run] of [
-  ['panels', /**
+  ['panels animations', /**
    * 运行牌桌面板流程。
    * @param session - 本轮牌桌。
    * @param proxy - 本轮回放代理。
    * @param info - 动画报告。
    */ async (session: Parameters<typeof texasGameplay>[0], proxy: Parameters<typeof texasGameplay>[1], info: Parameters<typeof texasGameplay>[2]) => tablePanels(session.page, info, 'texas', session.clip)],
-  ['gameplay', texasGameplay], ['social', texasSocial], ['assets', texasAssets],
+  ['gameplay animations', texasGameplay], ['gameplay auto-call regression', replayAutoCall],
+  ['gameplay auto-call exact-stack regression', replayExactStackAutoCall],
+  ['social animations', texasSocial], ['assets animations', texasAssets],
 ] as const) {
-  test(`texas ${name} animations`, /** 验证当前阶段的德州牌桌动画。
+  test(`texas ${name}`, /** 验证当前阶段的德州牌桌动画。
  * @param root0 - 当前调用提供的页面、账号或其他夹具。
  * @param info - 当前测试的运行与附件信息。 */ async ({ browser, mitmproxy }, info) => {
     test.setTimeout(1_200_000);

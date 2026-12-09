@@ -2,7 +2,7 @@ import { advanceCardSpriteClock } from '../../animations/cardSpriteClock';
 import type { Page } from '@playwright/test';
 import { expect } from './proxy';
 import type { TexasProxy } from './proxy';
-import { restoreTable, type Street } from './replayData';
+import { restoreTable, type Street, type TableLayout } from './replayData';
 
 /**
  * 定位当前页面可见的测试元素，排除导航历史中的隐藏副本。
@@ -60,12 +60,13 @@ export async function closeMask(page: Page, marker?: string): Promise<void> {
  * @param self - 本轮登录玩家的用户 ID。
  * @param street - 牌局回合：翻牌前、翻牌、转牌或河牌。
  * @param opponent - 是否轮到对手操作。
+ * @param layout - 本轮牌桌布局。
  */
 export async function restore(page: Page, proxy: TexasProxy, roomId: string, self: string,
-  street: Street, opponent = false): Promise<void> {
+  street: Street, opponent = false, layout: TableLayout = 'standard'): Promise<void> {
   await expect.poll(/** 推进独立牌面时钟并重放指定街道的牌桌，直到恢复成功。 */ async () => {
     await advanceCardSpriteClock(page, 250);
-    return proxy.replayTexas(roomId, restoreTable(self, street, opponent))
+    return proxy.replayTexas(roomId, restoreTable(self, street, opponent, layout))
       .then(/** 将异步结果转换为`true`，供后续步骤使用。 */ () => true, /** 将异步结果转换为`false`，供后续步骤使用。 */ () => false);
   }, { timeout: 30_000, message: '德州房间应完成 WebSocket 订阅并接受回放' }).toBe(true);
   // 恢复消息经过队列、翻牌与数字动效；先推进固定时间再断言完成状态。

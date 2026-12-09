@@ -64,7 +64,7 @@ export class TexasProxy {
   }
 }
 
-export type RoomActionCounts = Record<'fold' | 'call' | 'all_in', number>;
+export type RoomActionCounts = Record<'fold' | 'check' | 'call' | 'raise' | 'all_in', number>;
 
 /**
  * 启动独立德州代理执行任务，并在结束或失败后清理代理。
