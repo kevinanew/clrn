@@ -4,8 +4,6 @@ import path from 'node:path';
 import { type Mitmproxy, type ProxyStatus } from '../../../e2e/helpers/mitmproxy-client';
 import { withMitmproxy } from '../../../e2e/helpers/mitmproxy-session';
 
-export type RoomActionCounts = Record<'fold' | 'call' | 'all_in', number>;
-
 /** 封装德州专用代理的牌局回放、大厅及面板响应控制。 */
 export class TexasProxy {
   /**
@@ -22,7 +20,7 @@ export class TexasProxy {
     return this.proxy.command('diagnostics', undefined, 2000);
   }
   /** 读取当前代理场景、拦截统计及回放状态。 */
-  status(): Promise<ProxyStatus & { replayedMessages: number; roomActionCounts: RoomActionCounts }> {
+  status(): Promise<ProxyStatus & { replayedMessages: number }> {
     return this.proxy.command('status');
   }
   /**
@@ -59,7 +57,14 @@ export class TexasProxy {
   releaseTexas(): Promise<ProxyStatus> {
     return this.proxy.command('texas/release', {});
   }
+  /** 读取本轮牌桌中已拦截并由代理本地响应的操作次数。 */
+  async roomActions(): Promise<RoomActionCounts> {
+    const result = await this.proxy.command<{ roomActionCounts: RoomActionCounts }>('status');
+    return result.roomActionCounts;
+  }
 }
+
+export type RoomActionCounts = Record<'fold' | 'call' | 'all_in', number>;
 
 /**
  * 启动独立德州代理执行任务，并在结束或失败后清理代理。

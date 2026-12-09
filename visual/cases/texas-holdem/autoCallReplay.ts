@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, type RoomActionCounts, type TexasProxy } from './proxy';
+import { expect, type TexasProxy } from './proxy';
 import { advance, click } from './replay';
 import { autoButtons, table } from './variantSupport';
 
@@ -14,14 +14,6 @@ type Direction = typeof directions[number];
 type TableReplay = { page: Page; roomId: string; self: string };
 
 /**
- * 读取由本轮代理拦截并本地响应的德州操作次数。
- * @param proxy - 本轮牌桌的独占代理。
- */
-async function counts(proxy: TexasProxy): Promise<RoomActionCounts> {
-  return (await proxy.status()).roomActionCounts;
-}
-
-/**
  * 通过实际牌桌界面在两手牌间保留历史操作金额，记录本手预选跟注触发的动作。
  * @param session - 本轮牌桌、房间和玩家。
  * @param proxy - 只隔离本轮牌局的代理。
@@ -30,9 +22,9 @@ async function counts(proxy: TexasProxy): Promise<RoomActionCounts> {
 async function runDirection(session: TableReplay, proxy: TexasProxy, direction: Direction) {
   const { page, roomId, self } = session;
   await table(page, proxy, roomId, self, direction.first);
-  const beforeFold = await counts(proxy);
+  const beforeFold = await proxy.roomActions();
   await click(page, 'texas-holdem-operation-button-fold');
-  await expect.poll(/** 确认前一手弃牌操作已由本轮代理拦截。 */ async () => (await counts(proxy)).fold)
+  await expect.poll(/** 确认前一手弃牌操作已由本轮代理拦截。 */ async () => (await proxy.roomActions()).fold)
     .toBe(beforeFold.fold + 1);
 
   await proxy.replayTexas(roomId, { scene: 'hall-new_game' });
@@ -42,15 +34,15 @@ async function runDirection(session: TableReplay, proxy: TexasProxy, direction: 
   const selectedAt = Date.now();
   await page.getByText(/一跟到底|Any Call/).last().click();
   await advance(page);
-  const before = await counts(proxy);
+  const before = await proxy.roomActions();
   await proxy.replayTexas(roomId, { scene: direction.finalScene });
   await expect.poll(/** 推进预选操作的定时器，等待代理看到跟注或全下。 */ async () => {
     await page.clock.runFor(250);
-    const observed = await counts(proxy);
+    const observed = await proxy.roomActions();
     return observed.call + observed.all_in - before.call - before.all_in;
   }, { message: '德州预选操作定时器到期后应尝试跟注或全下' }).toBeGreaterThan(0);
   await advance(page);
-  const after = await counts(proxy);
+  const after = await proxy.roomActions();
   return { selectedAt, observedAt: Date.now(), amounts: direction.amounts, expected: direction.expected,
     observed: { call: after.call - before.call, all_in: after.all_in - before.all_in } };
 }

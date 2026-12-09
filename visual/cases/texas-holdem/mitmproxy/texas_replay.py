@@ -101,7 +101,6 @@ class TexasReplay:
                 message.content = "\n".join(json.dumps(frame) for frame in kept).encode()
                 if not kept:
                     message.drop()
-                self.count_blocked_room_actions(blocked)
                 replies = [{"id": frame["id"], "result": {"data": self.rpc_result(frame)}}
                            for frame in blocked if "id" in frame]
                 if replies:
@@ -137,15 +136,6 @@ class TexasReplay:
         self.subscriptions.pop(flow.id, None)
         self.pending_subscriptions.pop(flow.id, None)
 
-    def count_blocked_room_actions(self, frames):
-        """仅在回放代理拦截并移除请求后，统计本轮牌桌的操作类型。"""
-        prefix = f'/v10/texas_holdem/room/{self.room_id}/game/'
-        for frame in frames:
-            path = frame['params']['data']['path']
-            action = path.rsplit('/', 1)[-1]
-            if path.startswith(prefix) and action in self.room_action_counts:
-                self.room_action_counts[action] += 1
-
     def is_replay_rpc(self, frame):
         """判断 WebSocket RPC 是否为当前重放房间支持的读取或支付动作。"""
         if frame.get("method") != 9:
@@ -170,10 +160,12 @@ class TexasReplay:
 
     def rpc_result(self, frame):
         """根据当前界面状态与 RPC 路径生成对应的重放结果。"""
+        path = frame['params']['data']['path']
+        if 'id' in frame:
+            self.count_blocked_room_action(path)
         error = self.ui_states.rpc_result(frame) if self.ui_states else None
         if error is not None:
             return error
-        path = frame['params']['data']['path']
         if path.startswith(f'/v1/chat_room/{self.room_id}/'):
             return {'ok': True, 'result': {
                 'users': [self.self_id] if self.self_id else [], 'user_id': self.self_id,
@@ -184,6 +176,12 @@ class TexasReplay:
             props['level_up'] = {'new_level': 6}
         return {'ok': True, 'result': {
             **props, 'community_card': ['ah', 'kd', '7c', '2s', 'qs']}}
+
+    def count_blocked_room_action(self, path):
+        """统计已被代理拦截并生成本地响应的本轮牌桌操作。"""
+        action = path.rsplit('/', 1)[-1]
+        if path.startswith(f'/v10/texas_holdem/room/{self.room_id}/game/') and action in self.room_action_counts:
+            self.room_action_counts[action] += 1
 
     def profile(self, player_id):
         """为本人或已登记虚拟对手构造稳定的展示资料。"""
