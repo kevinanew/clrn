@@ -111,6 +111,7 @@ class SitServerErrorsTest(unittest.TestCase):
         channel = f"texas_holdem|{room}"
 
         def publication(target, sit):
+            """按指定频道和事件构造入站发布，供透传探针测试。"""
             data = {"stream": "texas_holdem", "queue": [sit]}
             return {"result": {"channel": target, "data": {"data": data}}}
 
