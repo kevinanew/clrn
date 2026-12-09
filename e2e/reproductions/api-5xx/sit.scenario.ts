@@ -125,8 +125,8 @@ async function recover(page: Page, proxy: Mitmproxy, roomId: string, seat: numbe
       }), seat);
     }).toBe(true);
     await expectSeated(page);
-    // RPC 错误处理还会异步查询节点状态；在回复后继续观察，避免仅凭瞬时无弹窗通过。
-    await page.waitForTimeout(2_000);
+    // 回复后的错误处理会分批查询节点状态。保留 5 秒观察期来捕捉迟到弹窗。
+    await page.waitForTimeout(5_000);
     expect(await alerts.evaluate(/**
      * 这段时间内打开又关闭的弹窗也使复测失败。
      * @param result - 当前浏览器中的弹窗观察记录。

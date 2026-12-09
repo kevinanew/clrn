@@ -74,24 +74,31 @@ class SitServerErrors(ServerErrors):
             code = error.get("code")
             self.record_rpc(flow, frame, payload, "upstream-rpc", error_code=code if type(code) is int else None)
             return
-        data = frame.get("result", {}).get("data", {})
-        if isinstance(data, dict):
-            body = data.get("json", data)
+        result = frame.get("result")
+        data = result.get("data") if isinstance(result, dict) else None
+        if not isinstance(data, dict):
+            return
+        body = data.get("json", data)
+        if isinstance(body, dict):
             self.record_rpc(flow, frame, payload, "upstream-rpc", data.get("http_code"), body.get("ok"))
 
     def observe_publication(self, flow, frame):
         """只记录本轮房间、当前账号的真实公开入座发布，不改写或注入发布。"""
         if not self.scope or frame.get("id") or not is_staging(flow.request.host):
             return
-        result = frame.get("result", {})
+        result = frame.get("result")
         room_id = self.scope["path"].split("/")[-2]
-        if result.get("channel") != f"texas_holdem|{room_id}":
+        if not isinstance(result, dict) or result.get("channel") != f"texas_holdem|{room_id}":
             return
-        data = result.get("data", {}).get("data", {})
-        if data.get("stream") != "texas_holdem":
+        publication = result.get("data")
+        data = publication.get("data") if isinstance(publication, dict) else None
+        if not isinstance(data, dict) or data.get("stream") != "texas_holdem":
             return
-        for event in data.get("queue", []):
-            if event.get("event") == "sit" and event.get("player_id") == self.scope["userId"]:
+        queue = data.get("queue")
+        if not isinstance(queue, list):
+            return
+        for event in queue:
+            if isinstance(event, dict) and event.get("event") == "sit" and event.get("player_id") == self.scope["userId"]:
                 self.events.append({"at": time.time(), "source": "upstream-sit-publication",
                                     "path": self.scope["path"], "seat": event.get("seat_number"),
                                     "stack": event.get("stack")})

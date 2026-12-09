@@ -115,6 +115,13 @@ class SitServerErrorsTest(unittest.TestCase):
             return {"result": {"channel": target, "data": {"data": data}}}
 
         frames = [
+            {"result": None},
+            {"result": []},
+            {"result": {"channel": channel, "data": None}},
+            {"result": {"channel": channel, "data": {"data": "unrelated"}}},
+            {"result": {"channel": channel, "data": {"data": {"stream": "texas_holdem", "queue": None}}}},
+            {"result": {"channel": channel, "data": {"data": {"stream": "texas_holdem", "queue": {}}}}},
+            publication(channel, None),
             publication(channel, {**event, "player_id": "another-user"}),
             publication("texas_holdem|another-room", event),
             publication(channel, event),
