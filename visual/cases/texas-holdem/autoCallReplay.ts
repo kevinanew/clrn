@@ -132,6 +132,7 @@ async function manualAllIn(replay: AutoCallReplay, { preview, indicator }: AutoC
   await expectSelected(indicator);
 
   await step(replay, 'restore-autocall-insufficient');
+  await expect(visible(replay.page, 'texas-holdem-operation-button-call')).toBeHidden();
   await finishAllIn(replay, { amount: '500', calls: 2, confirmation: 'restore-autocall-manual-confirmed' });
 }
 
@@ -147,7 +148,6 @@ async function finishAllIn(replay: AutoCallReplay,
   const allIn = visible(replay.page, 'texas-holdem-operation-button-all_in');
   await expect(allIn).toBeVisible();
   await expect(allIn).toContainText(amount);
-  await expect(visible(replay.page, 'texas-holdem-operation-button-call')).toBeHidden();
   await expect(stack(replay)).toHaveText(amount);
   await expect(visible(replay.page, 'texas-holdem-operation-button-fold')).toBeVisible();
   await allIn.click();
