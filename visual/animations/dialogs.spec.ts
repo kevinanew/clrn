@@ -3,6 +3,7 @@ import { buildScenarios } from '../scenarios';
 import { setupContextForScenario } from '../src/support/pageSetup';
 import { ensureLocalImagesLoaded } from '../src/support/pageStabilizers';
 import { navigate, openApplication, press, pressTarget, recordApplicationBuild, visible } from './appSession';
+import { waitForLaunchBackground } from './launchBrandingReadiness';
 import { exercisePopup } from './popups';
 import { appearance, captureTimeline, CLOCK_START } from './timeline';
 
@@ -20,6 +21,7 @@ test('staging notice fades and scales in on launch', /** 验证启动时 staging
   const dialog = page.getByTestId('staging-dialog');
   const title = page.getByTestId('staging-dialog-title');
   await expect(title).toBeAttached({ timeout: 60_000 });
+  await waitForLaunchBackground(page);
   await page.evaluate(/** 在页面中读取`document.fonts.ready.then(() => undefined)`，供测试判断当前界面状态。 */ () => document.fonts.ready.then(/** 将异步结果转换为`undefined`，供后续步骤使用。 */ () => undefined));
   await ensureLocalImagesLoaded(page);
   expect((await appearance(title))[0].opacity).toBe(0);
