@@ -4,6 +4,7 @@ import { setupContextForScenario } from '../src/support/pageSetup';
 import { ensureLocalImagesLoaded } from '../src/support/pageStabilizers';
 import { openApplication, recordApplicationBuild } from './appSession';
 import { appearance, captureTimeline, CLOCK_START, fixedArea, freeze } from './timeline';
+import { waitForLaunchBackground } from './launchBrandingReadiness';
 import { prepareSlotBannerTimeline } from './slotBannerPreparation';
 
 test('launch branding fades in', /** 验证启动品牌标识的淡入动画。
@@ -20,6 +21,7 @@ test('launch branding fades in', /** 验证启动品牌标识的淡入动画。
   await recordApplicationBuild(page, info);
   const branding = page.getByTestId('launch-brand-name');
   await expect(branding).toBeAttached({ timeout: 60_000 });
+  await waitForLaunchBackground(page);
   await page.evaluate(/** 在页面中读取`document.fonts.ready.then(() => undefined)`，供测试判断当前界面状态。 */ () => document.fonts.ready.then(/** 将异步结果转换为`undefined`，供后续步骤使用。 */ () => undefined));
   await ensureLocalImagesLoaded(page);
   expect((await appearance(branding))[0].opacity).toBe(0);
