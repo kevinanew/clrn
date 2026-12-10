@@ -267,6 +267,20 @@ class TexasReplayTests(unittest.TestCase):
         self.assertEqual(clear.response.status_code, 200)
         self.assertIsNone(addon.texas.room_id)
 
+    def test_replay_action_counts_track_only_locally_dropped_actions(self):
+        """统计本地拦截的本轮操作，并在释放房间时清空计数。"""
+        self.replay.arm_created_room(ROOM, SELF)
+        frames = [{'id': index, 'method': 9, 'params': {'data': {
+            'path': f'/v10/texas_holdem/room/{ROOM}/game/test/{action}'}}}
+            for index, action in enumerate(('fold', 'check', 'call', 'raise', 'all_in', 'call'), 1)]
+        msg = message(self.socket, frames)
+        with patch('texas_replay.ctx.master', create=True):
+            self.replay.websocket_message(self.socket)
+        self.assertTrue(msg.dropped)
+        self.assertEqual(self.replay.room_action_counts, {'fold': 1, 'check': 1, 'call': 2, 'raise': 1, 'all_in': 1})
+        self.replay.release()
+        self.assertEqual(self.replay.room_action_counts, {'fold': 0, 'check': 0, 'call': 0, 'raise': 0, 'all_in': 0})
+
 
 if __name__ == '__main__':
     unittest.main()

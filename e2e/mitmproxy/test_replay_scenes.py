@@ -56,6 +56,30 @@ class ReplaySceneTests(unittest.TestCase):
         self.assertEqual(self.scene(layout='shortcut-blinds')['queue'][2]['status']['pots'], [3])
         self.assertEqual(self.scene(layout='shortcut-disabled')['queue'][4]['status']['valid_bets']['raise']['maximum'], 50)
 
+    def test_auto_call_replay_starts_with_correct_stacks_and_acts_in_the_same_hand(self):
+        """跟注回放只恢复一次牌桌，转牌跟两次后进入同一手河牌的筹码不足场景。"""
+        restore = self.scene(layout='restore-autocall', street='turn', turn='opponent')['queue']
+        seats = restore[2]['status']['seats']
+        self.assertEqual(seats[0]['player']['player_id'], SELF)
+        self.assertEqual([seat['player']['stack'] for seat in seats[:5]], [1500, 2500, 2000, 880, 840])
+        first = self.scene(name='restore-autocall-first-turn')['queue'][-1]
+        second = self.scene(name='restore-autocall-second-turn')['queue'][-1]
+        insufficient = self.scene(name='restore-autocall-insufficient')['queue'][-1]
+        self.assertEqual(first['player_id'], second['player_id'])
+        self.assertEqual(first['valid_bets']['call']['amount'], 15)
+        self.assertEqual(second['valid_bets']['call']['amount'], 985)
+        self.assertEqual(insufficient['valid_bets'], {'fold': {}, 'all_in': {'amount': 500}})
+        river = self.scene(name='restore-autocall-river-deal')['queue']
+        self.assertEqual(river[-1]['street'], 'river')
+        self.assertEqual(len(river[-1]['community_card']), 5)
+
+    def test_auto_call_equal_stack_fixture_keeps_both_legal_actions(self):
+        """等额场景把服务端提供的普通跟注与全下同时交给应用。"""
+        turn = self.scene(name='restore-autocall-equal-stack-turn')['queue'][-1]
+        self.assertEqual(turn['player_id'], SELF)
+        self.assertEqual(turn['valid_bets'],
+                         {'fold': {}, 'call': {'amount': 1500}, 'all_in': {'amount': 1500}})
+
     def test_zhajinhua_seen_cards_double_own_bets_and_keep_opponent_blind(self):
         """验证炸金花看牌后本人注码翻倍且对手仍保持盲牌。"""
         for turn in ('self', 'opponent'):

@@ -5,7 +5,7 @@ export const REPLAY_PLAYER_IDS = [1, 2, 3, 4].map(/** 将当前条目映射为`0
 
 export type Street = 'preflop' | 'flop' | 'turn' | 'river';
 export type TableLayout = 'standard' | 'observer' | 'full' | 'full-pots' | 'check'
-  | 'all-in-only' | 'all-in-call' | 'shortcut-blinds' | 'shortcut-disabled';
+  | 'all-in-only' | 'all-in-call' | 'shortcut-blinds' | 'shortcut-disabled' | 'restore-autocall';
 
 /**
  * 选择 Python 中的牌桌状态；不构造 WebSocket 消息。

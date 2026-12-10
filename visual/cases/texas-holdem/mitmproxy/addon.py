@@ -79,6 +79,7 @@ class TexasVisualProxy:
             'scenario': self.scenario, 'interceptedRequests': 0,
             'proxiedRequests': self.proxied_requests, 'stabilizedRequests': self.stabilized_requests,
             'replayedMessages': self.texas.replayed_messages,
+            'roomActionCounts': self.texas.room_action_counts,
         }
 
     def websocket_message(self, flow):

@@ -57,7 +57,14 @@ export class TexasProxy {
   releaseTexas(): Promise<ProxyStatus> {
     return this.proxy.command('texas/release', {});
   }
+  /** 读取本轮牌桌中已拦截并由代理本地响应的操作次数。 */
+  async roomActions(): Promise<RoomActionCounts> {
+    const result = await this.proxy.command<{ roomActionCounts: RoomActionCounts }>('status');
+    return result.roomActionCounts;
+  }
 }
+
+export type RoomActionCounts = Record<'fold' | 'check' | 'call' | 'raise' | 'all_in', number>;
 
 /**
  * 启动独立德州代理执行任务，并在结束或失败后清理代理。

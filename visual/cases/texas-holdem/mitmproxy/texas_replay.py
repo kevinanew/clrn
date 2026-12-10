@@ -7,6 +7,7 @@ from mitmproxy import ctx
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 PLAYER_IDS = [f"00000000-0000-4000-8000-{index:012d}" for index in range(1, 5)]
 TABLE_PLAYER_IDS = [f"00000000-0000-4000-8000-{index:012d}" for index in range(1, 9)]
+ROOM_ACTIONS = ('fold', 'check', 'call', 'raise', 'all_in')
 
 
 class TexasReplay:
@@ -20,6 +21,7 @@ class TexasReplay:
         self.self_id = None
         self.created_room_id = None
         self.ui_states = None
+        self.room_action_counts = dict.fromkeys(ROOM_ACTIONS, 0)
 
     def arm_created_room(self, room_id, self_id):
         """将真实创建的房间及当前玩家绑定到德州重放状态。"""
@@ -54,6 +56,7 @@ class TexasReplay:
         self.self_id = None
         self.created_room_id = None
         self.ui_states = None
+        self.room_action_counts = dict.fromkeys(ROOM_ACTIONS, 0)
 
     def is_replay_publication(self, frame):
         """判断推送是否属于当前重放房间的数据流，保留无关帧。"""
@@ -158,10 +161,12 @@ class TexasReplay:
 
     def rpc_result(self, frame):
         """根据当前界面状态与 RPC 路径生成对应的重放结果。"""
+        path = frame['params']['data']['path']
+        if 'id' in frame:
+            self.count_blocked_room_action(path)
         error = self.ui_states.rpc_result(frame) if self.ui_states else None
         if error is not None:
             return error
-        path = frame['params']['data']['path']
         if path.startswith(f'/v1/chat_room/{self.room_id}/'):
             return {'ok': True, 'result': {
                 'users': [self.self_id] if self.self_id else [], 'user_id': self.self_id,
@@ -172,6 +177,12 @@ class TexasReplay:
             props['level_up'] = {'new_level': 6}
         return {'ok': True, 'result': {
             **props, 'community_card': ['ah', 'kd', '7c', '2s', 'qs']}}
+
+    def count_blocked_room_action(self, path):
+        """统计已被代理拦截并生成本地响应的本轮牌桌操作。"""
+        action = path.rsplit('/', 1)[-1]
+        if path.startswith(f'/v10/texas_holdem/room/{self.room_id}/game/') and action in self.room_action_counts:
+            self.room_action_counts[action] += 1
 
     def profile(self, player_id):
         """为本人或已登记虚拟对手构造稳定的展示资料。"""

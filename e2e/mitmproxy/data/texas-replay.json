@@ -405,5 +405,296 @@
         "player_id": "00000000-0000-4000-8000-000000000003"
       }
     ]
+  },
+  "restore-autocall-select": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "raise",
+        "player_id": "00000000-0000-4000-8000-000000000001",
+        "amount": 15,
+        "stack": 1985
+      },
+      {
+        "event": "switch_player",
+        "player_id": "00000000-0000-4000-8000-000000000003",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "call": {
+            "amount": 15
+          },
+          "all_in": {
+            "amount": 880
+          },
+          "raise": {
+            "minimum": 30,
+            "maximum": 880
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-first-turn": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "call",
+        "player_id": "00000000-0000-4000-8000-000000000003",
+        "amount": 15,
+        "stack": 865
+      },
+      {
+        "event": "switch_player",
+        "player_id": "@self",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "call": {
+            "amount": 15
+          },
+          "all_in": {
+            "amount": 1500
+          },
+          "raise": {
+            "minimum": 30,
+            "maximum": 1500
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-first-confirmed": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "call",
+        "player_id": "@self",
+        "amount": 15,
+        "stack": 1485
+      },
+      {
+        "event": "switch_player",
+        "player_id": "00000000-0000-4000-8000-000000000002",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "call": {
+            "amount": 15
+          },
+          "all_in": {
+            "amount": 2500
+          },
+          "raise": {
+            "minimum": 30,
+            "maximum": 2500
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-raise": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "raise",
+        "player_id": "00000000-0000-4000-8000-000000000002",
+        "amount": 1000,
+        "stack": 1500
+      },
+      {
+        "event": "switch_player",
+        "player_id": "00000000-0000-4000-8000-000000000001",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "call": {
+            "amount": 985
+          },
+          "all_in": {
+            "amount": 1985
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-second-turn": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "call",
+        "player_id": "00000000-0000-4000-8000-000000000001",
+        "amount": 1000,
+        "stack": 1000
+      },
+      {
+        "event": "fold",
+        "player_id": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "event": "switch_player",
+        "player_id": "@self",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "call": {
+            "amount": 985
+          },
+          "all_in": {
+            "amount": 1485
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-second-confirmed": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "call",
+        "player_id": "@self",
+        "amount": 1000,
+        "stack": 500
+      }
+    ]
+  },
+  "restore-autocall-river-bet": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "raise",
+        "player_id": "00000000-0000-4000-8000-000000000002",
+        "amount": 600,
+        "stack": 900
+      },
+      {
+        "event": "switch_player",
+        "player_id": "00000000-0000-4000-8000-000000000001",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "call": {
+            "amount": 600
+          },
+          "all_in": {
+            "amount": 1000
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-insufficient": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "fold",
+        "player_id": "00000000-0000-4000-8000-000000000001"
+      },
+      {
+        "event": "switch_player",
+        "player_id": "@self",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "all_in": {
+            "amount": 500
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-manual-confirmed": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "all_in",
+        "player_id": "@self",
+        "amount": 500,
+        "stack": 0
+      }
+    ]
+  },
+  "restore-autocall-river-deal": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "pots_updated",
+        "pots": [
+          3075
+        ]
+      },
+      {
+        "event": "start_street",
+        "street": "river",
+        "community_card": [
+          "ah",
+          "kd",
+          "7c",
+          "2s",
+          "qs"
+        ]
+      }
+    ]
+  },
+  "restore-autocall-equal-stack-bet": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "raise",
+        "player_id": "00000000-0000-4000-8000-000000000001",
+        "amount": 1500,
+        "stack": 500
+      },
+      {
+        "event": "switch_player",
+        "player_id": "00000000-0000-4000-8000-000000000002",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "call": {
+            "amount": 1500
+          },
+          "all_in": {
+            "amount": 2500
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-equal-stack-turn": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "call",
+        "player_id": "00000000-0000-4000-8000-000000000002",
+        "amount": 1500,
+        "stack": 1000
+      },
+      {
+        "event": "switch_player",
+        "player_id": "@self",
+        "remain_operating_seconds": 120,
+        "valid_bets": {
+          "fold": {},
+          "call": {
+            "amount": 1500
+          },
+          "all_in": {
+            "amount": 1500
+          }
+        }
+      }
+    ]
+  },
+  "restore-autocall-equal-stack-confirmed": {
+    "stream": "texas_holdem",
+    "queue": [
+      {
+        "event": "all_in",
+        "player_id": "@self",
+        "amount": 1500,
+        "stack": 0
+      }
+    ]
   }
 }

@@ -57,7 +57,8 @@ const ordinary: Record<string, string[]> = {
   'slot.spec.ts': ['老虎机滚轮和三种奖励动画'],
   'slotPopups.spec.ts': ['slot panel and no-energy dialog enter and exit'],
   'texas.spec.ts': ['texas panels animations', 'texas gameplay animations', 'texas social animations',
-    'texas assets animations', 'texas hall panel animations'],
+    'texas assets animations', 'texas hall panel animations', 'texas gameplay auto-call regression',
+    'texas gameplay auto-call exact-stack regression'],
   'zhajinhua.spec.ts': ['zhajinhua panels animations', 'zhajinhua gameplay animations'],
 };
 
