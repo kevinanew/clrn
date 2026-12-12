@@ -38,8 +38,10 @@ test.describe('老虎机桌面视口回归', /** 登记独立运行的较矮视�
       const toolbar = panel.getByTestId('top-toolbar');
       const closeButton = toolbar.getByTestId('close-button');
       await expect(panel.getByTestId('spin-button')).toBeInViewport();
-      await expect(toolbar, `视口 1280×${height} 必须完整显示余额工具栏`).toBeInViewport({ ratio: 1 });
-      await expect(closeButton, `视口 1280×${height} 必须完整显示关闭按钮`).toBeInViewport({ ratio: 1 });
+      // Chromium 对缩放后的控件使用亚像素坐标，允许可见比例存在微小的舍入误差。
+      const minimumVisibleRatio = 0.999;
+      await expect(toolbar, `视口 1280×${height} 必须完整显示余额工具栏`).toBeInViewport({ ratio: minimumVisibleRatio });
+      await expect(closeButton, `视口 1280×${height} 必须完整显示关闭按钮`).toBeInViewport({ ratio: minimumVisibleRatio });
       await closeButton.click();
       await expect(panel).not.toBeVisible();
     }
