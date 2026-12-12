@@ -23,13 +23,12 @@ test('SLOT-001：抽奖面板显示能量和奖品，关闭重开不消耗钻石
   expect(await readDiamondBalance(page, signedInAccount)).toBe(before);
 });
 
-test.describe('老虎机桌面视口回归', /** 登记独立运行的较矮视口验证。 */ () => {
-  test.skip(process.env.E2E_REPRODUCE_SLOT_TOOLBAR_CLIPPING !== '1', '应用修复部署前单独运行');
+test.describe('老虎机桌面视口回归', /** 在桌面项目中登记较矮视口验证。 */ () => {
+  test.skip(/** 仅改变桌面视口高度。
+   * @param root0 - 当前项目是否模拟移动设备。 */ ({ isMobile }) => isMobile, '仅改变桌面视口高度');
 
   test('SLOT-001：较矮的桌面视口保留余额工具栏和关闭按钮', /** 分别打开正常高度和较矮视口中的真实抽奖面板。
-   * @param root0 - 已用只读测试账号登录的页面及会话。
-   * @param testInfo - 当前 Playwright 项目信息。 */ async ({ page, signedInAccount }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', '仅改变桌面视口高度');
+   * @param root0 - 已用只读测试账号登录的页面及会话。 */ async ({ page, signedInAccount }) => {
     expect(signedInAccount.userId).toBeTruthy();
     for (const height of [800, 500]) {
       await page.setViewportSize({ width: 1280, height });
