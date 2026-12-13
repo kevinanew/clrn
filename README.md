@@ -175,4 +175,4 @@ CI 凭据注入只允许在 `kevinanew/clrn` 执行；`laiwan_react_native` 的�
 
 ## Android Staging 视觉回归
 
-原生安卓测试、下载脚本、模拟器工作流和全部 763 张截图基准已迁至 [albitsj/clrn-az 的 master](https://github.com/albitsj/clrn-az/tree/master)。本仓库保留 H5 测试及 APK Release 托管；Woodpecker 仍向 [CLRN Releases](https://github.com/kevinanew/clrn/releases) 上传 APK，上传完成后更新 clrn-az 的 `deployments/staging.json` 触发安卓回归。H5 部署继续更新本仓库同名 JSON。
+原生安卓测试、下载脚本、模拟器工作流和全部 763 张截图基准位于 [albitsj/clrn-az 的 master](https://github.com/albitsj/clrn-az/tree/master)。新 Android Staging APK 由应用仓库的 GitHub Actions 发布到 [CLRN-AZ Releases](https://github.com/albitsj/clrn-az/releases)。主干 APK 校验通过后，发布流程更新 clrn-az 的 `deployments/staging.json` 触发安卓回归。H5 部署继续更新本仓库同名 JSON，H5 工作流只处理分支推送。

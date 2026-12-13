@@ -2,6 +2,7 @@ name: 代码仓库检查
 
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
