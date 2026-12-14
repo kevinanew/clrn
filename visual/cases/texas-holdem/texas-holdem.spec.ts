@@ -285,6 +285,24 @@ for (const scenario of buildScenarios().filter(/** 仅保留满足以下条件�
 }
 
 /**
+ * 等待大厅牌桌就绪后采集常规或扩展场景的截图。
+ * @param page - 执行操作的 Playwright 页面。
+ * @param scenario - 本次执行的大厅视觉场景。
+ * @param mitmproxy - 本轮独占的代理控制对象。
+ * @param room - 本轮创建的房间。
+ */
+async function captureHallScenario(page: Page, scenario: VisualScenario, mitmproxy: TexasProxy,
+  room: Awaited<ReturnType<typeof createTexasRoom>>): Promise<void> {
+  await enterTexasRoom(page, room);
+  await expect(visible(page, 'run-game-view')).toBeVisible({ timeout: 60_000 });
+  // 大厅没有私人房的开始计时按钮；自动补码入口随大厅牌桌就绪。
+  await waitForTableConnection(page, 'texas', 'texas-holdem', 'auto-rebuy-button');
+  await expect(visible(page, 'game-splash-screen-bg')).toBeHidden({ timeout: 90_000 });
+  const handler = scenario.pageLabel === 'signed_in_texas_hall' ? captureHall : captureHallVariants;
+  await handler(page, scenario, mitmproxy, room.roomId, capture);
+}
+
+/**
  * 根据场景准备牌桌并采集对应截图。
  * @param page - 执行操作的 Playwright 页面。
  * @param scenario - 本次执行的视觉场景。
@@ -319,13 +337,7 @@ async function captureScenario(page: Page, scenario: VisualScenario, mitmproxy: 
     await waitForGameConnection(page);
     await capturePanels(page, scenario, mitmproxy, room.roomId, capture);
   } else if (['signed_in_texas_hall', 'signed_in_texas_hall_variants'].includes(scenario.pageLabel)) {
-    await enterTexasRoom(page, room);
-    await expect(visible(page, 'run-game-view')).toBeVisible({ timeout: 60_000 });
-    // 大厅没有私人房的开始计时按钮；自动补码入口随大厅牌桌就绪。
-    await waitForTableConnection(page, 'texas', 'texas-holdem', 'auto-rebuy-button');
-    await expect(visible(page, 'game-splash-screen-bg')).toBeHidden({ timeout: 90_000 });
-    const handler = scenario.pageLabel === 'signed_in_texas_hall' ? captureHall : captureHallVariants;
-    await handler(page, scenario, mitmproxy, room.roomId, capture);
+    await captureHallScenario(page, scenario, mitmproxy, room);
   } else if (scenario.pageLabel === 'signed_in_texas_records_v2') {
     await expect(visible(page, 'run-game-view')).toBeVisible({ timeout: 60_000 });
     await expect(visible(page, 'game-splash-screen-bg')).toBeHidden({ timeout: 90_000 });
