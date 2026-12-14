@@ -1,12 +1,12 @@
 import { type APIResponse, type Page } from '@playwright/test';
+import { stagingUserOrigin } from '../../../e2e/cases/_shared/test-user';
 import { requestFailure, requestErrorSummary } from './requestError';
 
 export const USER_ATTRIBUTE_STORAGE_KEY = 'save.user.origin.data.from.server.key';
 const ACCOUNT_VALIDATION_TIMEOUT_MS = 10000;
 const ACCOUNT_CACHE_POLL_INTERVAL_MS = 100;
 const APP_SIGN_IN_STABILITY_MS = 3000;
-const VISUAL_API_BASE_URL =
-  process.env.VISUAL_API_BASE_URL || 'https://64.kr-seoul.api.staging.laiwan.shafayouxi.com';
+const VISUAL_API_BASE_URL = process.env.VISUAL_API_BASE_URL || stagingUserOrigin;
 
 type PersistedAuth = {
   userId: string;
