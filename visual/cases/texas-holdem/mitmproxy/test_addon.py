@@ -98,6 +98,30 @@ class TexasAddonTests(unittest.TestCase):
         for path in paths:
             self.assertIsNone(self.request(path).response)
 
+    def test_静态牌局只固定新建房间的快捷短语读取(self):
+        """创建响应先绑定读取夹具，聊天面板及其他流量继续透传。"""
+        self.addon.texas.release()
+        path = f'/v11/room_message/{ROOM}/canned_message'
+        self.assertIsNone(self.request(path).response)
+        command = flow('http://test-mitmproxy.invalid/texas/view', 'POST', b'{"mode":"gameplay"}', 'test-token')
+        self.addon.request(command)
+        self.assertEqual(command.response.status_code, 200)
+        self.assertIsNone(self.request(path).response)
+        creation = flow('https://node-0.service.invalid/v3/pay_action/do', 'POST', json.dumps({
+            'user_id': SELF, 'action_url': {'method': 'POST', 'path': '/v2/building/$building_id$/room'},
+            'action_json': {'game_type': 'texas_react_native'},
+        }).encode())
+        creation.response = http.Response.make(200, json.dumps({'ok': True, 'result': {'room_id': ROOM}}).encode())
+        self.addon.response(creation)
+        self.assertIsNone(self.addon.texas.room_id, '建房观察不提前开始 WebSocket 回放')
+        self.assertEqual(self.request(path).response.json(), {'ok': True, 'result': []})
+        self.assertIsNone(self.request(path, 'POST').response)
+        self.assertIsNone(self.request(path.replace(ROOM, OTHER)).response)
+        self.assertIsNone(self.request(path, host='node-9.service.invalid').response)
+        self.addon.view.configure(None)
+        self.addon.response(creation)
+        self.assertIsNone(self.request(path).response)
+
     def test_损坏或未认证控制不能改变回放(self):
         """验证损坏或未认证控制不能改变回放。"""
         for body in (b'[]', b'null', b'{', b'{}', b'{"scenario":"club-failure"}'):

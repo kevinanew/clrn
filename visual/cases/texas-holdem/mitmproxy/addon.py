@@ -10,7 +10,6 @@ from room_view import RoomView
 from game_log import fixture as log_fixture
 from records_v2 import RecordsV2
 from ui_states import UIStates
-from virtual_player_preflight import respond_virtual_player_preflight
 from room_profile import RoomProfile
 
 # mitmdump 将 addon 目录加入 sys.path；三个独立代理共用字段覆盖工具。
@@ -19,7 +18,8 @@ from response_overrides import is_staging, prepare_profiles, patch_profiles, pat
 
 from replay_scenes import publish_scene  # noqa: E402
 from connection_diagnostics import ConnectionDiagnostics  # noqa: E402
-from visual_control import control, respond, route_request  # noqa: E402
+from visual_control import control, respond, respond_gameplay_canned_messages, route_request  # noqa: E402
+from virtual_player_preflight import respond_virtual_player_preflight  # noqa: E402
 
 diagnostics = ConnectionDiagnostics()
 
@@ -106,6 +106,8 @@ class TexasVisualProxy:
                 self.records.response(flow, path, self.view.room_id)
             except (ValueError, TypeError, AttributeError):
                 pass
+            if self.view.mode == 'gameplay':
+                return
             if self.view.room_id and not self.texas.room_id:
                 # 大厅入口会自动请求入座；从房间创建响应开始隔离其 RPC，避免真实带入。
                 self.texas.arm_created_room(self.view.room_id, self.view.self_id)
@@ -113,7 +115,11 @@ class TexasVisualProxy:
                 self.texas.self_id = self.view.self_id
 
     def prepare_read(self, flow):
-        """优先复用当前房间的真实资料缓存，否则准备限定的展示读取。"""
+        """处理当前场景的限定读取与预检，复用房间资料缓存。"""
+        if ((self.view.mode == 'gameplay' and respond_gameplay_canned_messages(flow, self.view.room_id))
+                or respond_virtual_player_preflight(flow, self.texas.room_id)):
+            self.stabilized_requests += 1
+            return True
         profile = self.room_profile.read(flow, self.texas.room_id, self.texas.self_id)
         if profile is not None:
             respond(flow, profile)
@@ -124,9 +130,6 @@ class TexasVisualProxy:
     def request(self, flow):
         """路由德州控制、虚拟玩家预检和当前场景业务请求。"""
         if not route_request(self, flow, diagnostics, is_staging):
-            return
-        if respond_virtual_player_preflight(flow, self.texas.room_id):
-            self.stabilized_requests += 1
             return
         if self.prepare_read(flow):
             return

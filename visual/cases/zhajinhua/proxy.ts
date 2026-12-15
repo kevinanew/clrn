@@ -37,6 +37,10 @@ export class ZhajinhuaProxy {
   operationReward(roomId: string, enabled: boolean): Promise<ProxyStatus> {
     return this.proxy.command('zhajinhua/operation-reward', { roomId, enabled });
   }
+  /** 固定静态牌局房间的后台快捷短语读取。 */
+  configureGameplay(): Promise<ProxyStatus> {
+    return this.proxy.command('zhajinhua/gameplay', {});
+  }
   /** 释放代理暂缓的响应，让测试继续进入完成状态。 */
   release(): Promise<ProxyStatus> { return this.proxy.command('zhajinhua/release', {}); }
 }

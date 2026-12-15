@@ -6,7 +6,6 @@ import re
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
-from mitmproxy import http
 from zhajinhua_replay import UUID, PLAYER_IDS, ZhajinhuaReplay
 
 # mitmdump 将 addon 目录加入 sys.path；三个独立代理共用字段覆盖工具。
@@ -15,40 +14,11 @@ from response_overrides import is_staging, prepare_profiles, patch_profiles  # n
 
 from replay_scenes import publish_scene  # noqa: E402
 from connection_diagnostics import ConnectionDiagnostics  # noqa: E402
-from visual_control import control, respond, route_request  # noqa: E402
+from visual_control import (  # noqa: E402
+    control, respond, respond_gameplay_canned_messages, respond_release_read_preflight, route_request,
+)
 
 diagnostics = ConnectionDiagnostics()
-
-
-def respond_settlement_preflight(flow):
-    """仅为本轮本地 Release 页面的必要读取预检响应，不扩大其他业务的跨域范围。"""
-    if (flow.request.method != 'OPTIONS'
-            or flow.request.headers.get('Access-Control-Request-Method') != 'GET'):
-        return False
-    try:
-        release = urlsplit(os.environ.get('CLRN_RELEASE_WEB_URL', ''))
-        if (release.scheme != 'http' or release.hostname != '127.0.0.1' or not release.port
-                or release.username or release.password or release.path not in ('', '/')
-                or release.query or release.fragment):
-            return False
-        origin = f'http://127.0.0.1:{release.port}'
-    except ValueError:
-        return False
-    if flow.request.headers.get('Origin') != origin:
-        return False
-    requested_headers = flow.request.headers.get('Access-Control-Request-Headers', '')
-    names = {name.strip().lower() for name in requested_headers.split(',')}
-    # 固定应用的 ApiHeaderFactory 使用这些头；未知头仍交由真实上游判断。
-    if not names <= {'accept', 'accept-language', 'content-type', 'app-id', 'app-version', 'authorization'}:
-        return False
-    flow.response = http.Response.make(204, b'', {
-        'Access-Control-Allow-Origin': origin,
-        'Access-Control-Allow-Credentials': 'true',
-        'Access-Control-Allow-Methods': 'GET',
-        'Access-Control-Allow-Headers': requested_headers,
-        'Vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
-    })
-    return True
 
 
 class ZhajinhuaVisualProxy:
@@ -60,6 +30,7 @@ class ZhajinhuaVisualProxy:
         self.proxied_requests = 0
         self.stabilized_requests = 0
         self.created_room_id = None
+        self.gameplay = False
         self.replay = ZhajinhuaReplay()
 
     def control(self, flow):
@@ -72,6 +43,9 @@ class ZhajinhuaVisualProxy:
             self.scenario = body['scenario']
             self.replay.release()
             self.created_room_id = None
+            self.gameplay = False
+        elif self.scenario == 'visual-stable' and path == '/zhajinhua/gameplay' and body == {}:
+            self.gameplay = True
         elif self.scenario == 'visual-stable' and path == '/zhajinhua/replay':
             if set(body) != {'roomId', 'scene'}:
                 raise ValueError('Only named scenes are accepted')
@@ -83,6 +57,7 @@ class ZhajinhuaVisualProxy:
         elif path == '/zhajinhua/release':
             self.replay.release()
             self.created_room_id = None
+            self.gameplay = False
         else:
             raise ValueError('Unknown command')
 
@@ -133,12 +108,15 @@ class ZhajinhuaVisualProxy:
         """路由控制及业务请求，仅为已创建房间的限定读取提供夹具。"""
         if not route_request(self, flow, diagnostics, is_staging):
             return
+        if self.gameplay and respond_gameplay_canned_messages(flow, self.created_room_id):
+            self.stabilized_requests += 1
+            return
         path = urlsplit(flow.request.path).path
         # 仅当前真实创建的房间使用固定空榜；其他房间和节点健康请求继续透传。
         if self.created_room_id and path == f'/v1/game_log/room/{self.created_room_id}/settlement':
             if flow.request.method == 'GET':
                 respond(flow, {'ok': True, 'result': {'settlements': []}})
-            elif not respond_settlement_preflight(flow):
+            elif not respond_release_read_preflight(flow):
                 return
             self.stabilized_requests += 1
             return

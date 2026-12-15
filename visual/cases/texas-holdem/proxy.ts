@@ -35,9 +35,19 @@ export class TexasProxy {
   configureHallView(): Promise<ProxyStatus> {
     return this.proxy.command('texas/view', { mode: 'hall' });
   }
-  /** 切换到德州游客视角，验证登录前的游戏展示。 */
-  configureGuestView(): Promise<ProxyStatus> {
-    return this.proxy.command('texas/view', { mode: 'guest' });
+  /**
+   * 为大厅、游客和静态牌局截图启用对应的房间展示夹具。
+   * @param pageLabel - 当前视觉页面的场景标识。
+   */
+  async configureScenarioRoomView(pageLabel: string): Promise<void> {
+    const modes: Partial<Record<string, 'hall' | 'guest' | 'gameplay'>> = {
+      signed_in_texas_hall: 'hall',
+      signed_in_texas_hall_variants: 'hall',
+      signed_in_texas_table_states: 'guest',
+      signed_in_texas_game: 'gameplay',
+    };
+    const mode = modes[pageLabel];
+    if (mode) await this.proxy.command('texas/view', { mode });
   }
   /**
    * 设置德州申请列表或 RPC 错误响应，用于面板分支截图。
