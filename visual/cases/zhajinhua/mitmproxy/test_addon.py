@@ -116,6 +116,29 @@ class ZhajinhuaAddonTests(unittest.TestCase):
         self.addon.request(request)
         self.assertEqual(json.loads(request.response.content)['result']['nickname'], 'Player1')
 
+    def test_静态牌局快捷短语只命中当前新建房间(self):
+        """固定测试房间的读取和本地 Release 预检，释放后恢复透传。"""
+        url = f'https://node-0.service.invalid/v11/room_message/{ROOM}/canned_message'
+        request = flow(url)
+        self.creation()
+        self.addon.request(request)
+        self.assertIsNone(request.response)
+        self.assertEqual(self.control('/zhajinhua/gameplay', {'roomId': OTHER}).response.status_code, 400)
+        self.assertEqual(self.control('/zhajinhua/gameplay', {}).response.status_code, 200)
+        self.addon.request(request)
+        self.assertEqual(request.response.json(), {'ok': True, 'result': []})
+        for other in (flow(url, 'POST'), flow(url.replace(ROOM, OTHER)), flow(url.replace('node-0', 'node-9'))):
+            self.addon.request(other)
+            self.assertIsNone(other.response)
+        with patch.dict('os.environ', {'CLRN_RELEASE_WEB_URL': 'http://127.0.0.1:43210'}):
+            self.assertEqual(self.preflight(url).response.status_code, 204)
+            self.assertIsNone(self.preflight(url, Origin='https://page.invalid').response)
+        self.control('/zhajinhua/release', {})
+        self.creation()
+        request = flow(url)
+        self.addon.request(request)
+        self.assertIsNone(request.response)
+
     def preflight(self, url=None, **headers):
         """构造带当前页面来源与请求头的结算 OPTIONS 预检。"""
         request = flow(url or f'https://node-0.service.invalid/v1/game_log/room/{ROOM}/settlement', 'OPTIONS')

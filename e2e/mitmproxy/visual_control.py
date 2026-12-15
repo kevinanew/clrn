@@ -1,6 +1,7 @@
 """Shared control and request routing for visual test proxies."""
 
 import json
+import os
 from urllib.parse import urlsplit
 from mitmproxy import http
 
@@ -16,6 +17,46 @@ def respond(flow, data, status=200):
         'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': flow.request.headers.get('Access-Control-Request-Headers', ''),
     })
+
+
+def respond_release_read_preflight(flow):
+    """为调用方已限定的读取路径校验本地 Release 来源和请求头。"""
+    if (flow.request.method != 'OPTIONS'
+            or flow.request.headers.get('Access-Control-Request-Method') != 'GET'):
+        return False
+    try:
+        release = urlsplit(os.environ.get('CLRN_RELEASE_WEB_URL', ''))
+        if (release.scheme != 'http' or release.hostname != '127.0.0.1' or not release.port
+                or release.username or release.password or release.path not in ('', '/')
+                or release.query or release.fragment):
+            return False
+        origin = f'http://127.0.0.1:{release.port}'
+    except ValueError:
+        return False
+    if flow.request.headers.get('Origin') != origin:
+        return False
+    requested_headers = flow.request.headers.get('Access-Control-Request-Headers', '')
+    names = {name.strip().lower() for name in requested_headers.split(',')}
+    if not names <= {'accept', 'accept-language', 'content-type', 'app-id', 'app-version', 'authorization'}:
+        return False
+    flow.response = http.Response.make(204, b'', {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Methods': 'GET',
+        'Access-Control-Allow-Headers': requested_headers,
+        'Vary': 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
+    })
+    return True
+
+
+def respond_gameplay_canned_messages(flow, room_id):
+    """为当前静态牌局房间提供空快捷短语，防止背景读取干扰截图。"""
+    if not room_id or urlsplit(flow.request.path).path != f'/v11/room_message/{room_id}/canned_message':
+        return False
+    if flow.request.method != 'GET':
+        return respond_release_read_preflight(flow)
+    respond(flow, {'ok': True, 'result': []})
+    return True
 
 
 def control(proxy, flow, respond, command, status):

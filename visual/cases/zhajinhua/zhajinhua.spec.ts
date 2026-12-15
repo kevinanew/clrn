@@ -32,7 +32,10 @@ for (const scenario of buildScenarios().filter(/** 仅保留满足以下条件�
     try {
       await setupContextForScenario(context, scenario, page);
       const gameplay = scenario.pageLabel === 'signed_in_zhajinhua_game';
-      if (gameplay) await page.clock.install({ time: Date.now() });
+      if (gameplay) {
+        await mitmproxy.configureGameplay();
+        await page.clock.install({ time: Date.now() });
+      }
       await page.goto(scenario.path);
       console.log('ZHAJINHUA > 页面已加载，准备私人房入口');
       await preparePage(page, scenario);

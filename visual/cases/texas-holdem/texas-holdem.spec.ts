@@ -249,8 +249,7 @@ for (const scenario of buildScenarios().filter(/** 仅保留满足以下条件�
       expect(proxyStatus.proxiedRequests, '德州浏览器流量应经过 mitmproxy').toBeGreaterThan(requestsBeforeNavigation);
       console.log(`MITMPROXY > requests=${proxyStatus.proxiedRequests}, stabilized=${proxyStatus.stabilizedRequests}`);
       const optional = scenario.pageLabel === 'signed_in_texas_optional_pre_game';
-      if (['signed_in_texas_hall', 'signed_in_texas_hall_variants'].includes(scenario.pageLabel)) await mitmproxy.configureHallView();
-      if (scenario.pageLabel === 'signed_in_texas_table_states') await mitmproxy.configureGuestView();
+      await mitmproxy.configureScenarioRoomView(scenario.pageLabel);
       room = await createTexasRoom(page, /** 保存本次新建房间标识及安全诊断，便于失败后的清理核查。
  * @param created - 当前操作使用的 created。 */ created => {
         room = created;
