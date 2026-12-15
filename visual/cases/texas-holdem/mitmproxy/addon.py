@@ -10,7 +10,6 @@ from room_view import RoomView
 from game_log import fixture as log_fixture
 from records_v2 import RecordsV2
 from ui_states import UIStates
-from virtual_player_preflight import respond_virtual_player_preflight
 from room_profile import RoomProfile
 
 # mitmdump 将 addon 目录加入 sys.path；三个独立代理共用字段覆盖工具。
@@ -20,6 +19,7 @@ from response_overrides import is_staging, prepare_profiles, patch_profiles, pat
 from replay_scenes import publish_scene  # noqa: E402
 from connection_diagnostics import ConnectionDiagnostics  # noqa: E402
 from visual_control import control, respond, respond_gameplay_canned_messages, route_request  # noqa: E402
+from virtual_player_preflight import respond_virtual_player_preflight  # noqa: E402
 
 diagnostics = ConnectionDiagnostics()
 
