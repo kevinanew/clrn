@@ -90,6 +90,4 @@ CLUB-006、HALL-005、MESSAGE-002、PRIVATE-004～005，桌面和手机共 28 �
 所有新增场景均不创建数据，已纳入 `test:functional:existing` 与既有功能 CI；
 具体增量与验证结果见 [COVERAGE.md](COVERAGE.md)。
 
-SETTINGS-010 的金币入口仍有已确认的产品错页，仅最后一条默认金币断言标为预期失败。
-测试仍执行真实登录、钱包和页面检查，不能将预期失败记为业务通过；产品修复后运行会
-因 unexpected pass 失败，需移除该标记。其余场景没有跳过或预期失败标记。
+[SETTINGS-010](settings-010-coin-mall-entry/README.md) 使用真实登录和钱包响应，验证从金币余额进入商城时默认显示金币分类。

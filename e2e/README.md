@@ -137,7 +137,7 @@ CI 因此使用 100 个专用账号，功能、弱网、交互与 Freshchat、�
 
 2026-10-09 从应用仓库迁入去重后的 14 个补充业务场景（桌面／手机 28 项），
 沿用以上已有账号及串行执行约定，不再维护独立 business 套件。
-金币入口的已知产品错页保留预期失败回归，细节见 [SETTINGS-010](cases/settings-010-coin-mall-entry/README.md)。
+金币余额入口的初始分类由 [SETTINGS-010](cases/settings-010-coin-mall-entry/README.md) 在桌面和手机项目中验证。
 
 ## 滚动、触屏与 Freshchat 回归
 
