@@ -2,9 +2,10 @@
 
 import json
 import unittest
+from unittest.mock import patch
 from mitmproxy import http
 import test_addon
-from test_texas_replay import ROOM, OTHER, SELF, flow
+from test_texas_replay import CHANNEL, ROOM, OTHER, SELF, flow, message, socket_flow
 
 
 class RoomProfileTests(unittest.TestCase):
@@ -40,6 +41,31 @@ class RoomProfileTests(unittest.TestCase):
             self.assertIsNotNone(request.response)
             self.assertEqual(request.response.json(), data)
             self.assertEqual(request.response.headers['Access-Control-Allow-Origin'], 'https://web.invalid')
+
+    def test_面板在回放前保留真实房间资料且不提前接管牌桌(self):
+        """模拟面板先读取房间资料、随后才启动回放的实际顺序。"""
+        self.addon.texas.release()
+        self.addon.command('/texas/view', {'mode': 'panels'})
+        self.assertIsNone(self.profile_request().response)
+        self.addon.response(test_addon.created_room_response())
+        self.assertIsNone(self.addon.texas.room_id)
+        self.assertIsNone(self.addon.texas.self_id)
+        data = self.record()
+        socket = socket_flow()
+        message(socket, [{'id': 1, 'method': 1, 'params': {'channel': CHANNEL}}])
+        self.addon.websocket_message(socket)
+        message(socket, [{'id': 1, 'result': {}}], False)
+        self.addon.websocket_message(socket)
+        with patch('texas_replay.ctx.master', create=True):
+            self.addon.texas.publish(ROOM, {'stream': 'texas_holdem', 'queue': []})
+        cached = self.profile_request().response
+        self.assertIsNotNone(cached, '回放后应复用回放前的真实资料响应')
+        self.assertEqual(cached.json(), data)
+        self.assertIsNone(self.profile_request(room=OTHER).response)
+        self.assertIsNone(self.profile_request(token='Bearer different').response)
+        self.assertIsNone(self.profile_request(origin='https://other.invalid').response)
+        self.addon.command('/texas/release', {})
+        self.assertIsNone(self.profile_request().response)
 
     def test_错误与不完整规则不能被补为成功(self):
         """验证错误与不完整规则不能被补为成功。"""

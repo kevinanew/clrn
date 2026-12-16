@@ -91,10 +91,15 @@ class TexasVisualProxy:
         """连接关闭时清理德州重放订阅状态。"""
         self.texas.websocket_end(flow)
 
+    def room_profile_owner(self):
+        """在面板回放开始前，使用真实建房响应绑定房间资料。"""
+        owner = self.view if self.view.mode == 'panels' and not self.texas.room_id else self.texas
+        return owner.room_id, owner.self_id
+
     def response(self, flow):
         """记录真实房间资料并按当前视觉场景覆盖限定响应字段。"""
         if self.scenario == 'visual-stable' and is_staging(flow.request.host):
-            self.room_profile.observe(flow, self.texas.room_id, self.texas.self_id)
+            self.room_profile.observe(flow, *self.room_profile_owner())
             path = urlsplit(flow.request.path).path
             if self.texas.room_id and path == '/v10/profile/users':
                 self.stabilized_requests += patch_profiles(flow, self.texas.self_id,
@@ -106,7 +111,7 @@ class TexasVisualProxy:
                 self.records.response(flow, path, self.view.room_id)
             except (ValueError, TypeError, AttributeError):
                 pass
-            if self.view.mode == 'gameplay':
+            if self.view.mode in ('gameplay', 'panels'):
                 return
             if self.view.room_id and not self.texas.room_id:
                 # 大厅入口会自动请求入座；从房间创建响应开始隔离其 RPC，避免真实带入。
@@ -120,7 +125,7 @@ class TexasVisualProxy:
                 or respond_virtual_player_preflight(flow, self.texas.room_id)):
             self.stabilized_requests += 1
             return True
-        profile = self.room_profile.read(flow, self.texas.room_id, self.texas.self_id)
+        profile = self.room_profile.read(flow, *self.room_profile_owner())
         if profile is not None:
             respond(flow, profile)
             self.stabilized_requests += 1

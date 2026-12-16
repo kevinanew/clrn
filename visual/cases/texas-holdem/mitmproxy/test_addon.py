@@ -15,6 +15,16 @@ with patch.dict('os.environ', {'MITMPROXY_CONTROL_TOKEN': 'test-token'}):
 from test_network_faults import source_environment
 
 
+def created_room_response():
+    """构造真实建房响应的本地样例，绑定本用例的房间和创建者。"""
+    request = flow('https://node-0.service.invalid/v3/pay_action/do', 'POST', json.dumps({
+        'user_id': SELF, 'action_url': {'method': 'POST', 'path': '/v2/building/$building_id$/room'},
+        'action_json': {'game_type': 'texas_react_native'},
+    }).encode())
+    request.response = http.Response.make(200, json.dumps({'ok': True, 'result': {'room_id': ROOM}}).encode())
+    return request
+
+
 class TexasAddonTests(unittest.TestCase):
     """验证德州视觉插件的场景认证、真实响应覆盖及接口边界。"""
     def setUp(self):
@@ -107,11 +117,7 @@ class TexasAddonTests(unittest.TestCase):
         self.addon.request(command)
         self.assertEqual(command.response.status_code, 200)
         self.assertIsNone(self.request(path).response)
-        creation = flow('https://node-0.service.invalid/v3/pay_action/do', 'POST', json.dumps({
-            'user_id': SELF, 'action_url': {'method': 'POST', 'path': '/v2/building/$building_id$/room'},
-            'action_json': {'game_type': 'texas_react_native'},
-        }).encode())
-        creation.response = http.Response.make(200, json.dumps({'ok': True, 'result': {'room_id': ROOM}}).encode())
+        creation = created_room_response()
         self.addon.response(creation)
         self.assertIsNone(self.addon.texas.room_id, '建房观察不提前开始 WebSocket 回放')
         self.assertEqual(self.request(path).response.json(), {'ok': True, 'result': []})
@@ -171,11 +177,7 @@ class CombinedSceneTests(unittest.IsolatedAsyncioTestCase):
         game.scenario = 'visual-stable'
         game.texas.arm_created_room(ROOM, SELF)
         common.user_id = SELF
-        creation = flow('https://node-0.service.invalid/v3/pay_action/do', 'POST', json.dumps({
-            'user_id': SELF, 'action_url': {'method': 'POST', 'path': '/v2/building/$building_id$/room'},
-            'action_json': {'game_type': 'texas_react_native'}}).encode())
-        creation.response = http.Response.make(200, json.dumps({'ok': True, 'result': {'room_id': ROOM}}).encode())
-        common.response(creation)
+        common.response(created_room_response())
         async def select(phase):
             """通过共用控制入口选择当前房间的自动补充带入阶段。"""
             command = flow('http://fixtures-mitmproxy.invalid/fixtures/select', 'POST', json.dumps({
