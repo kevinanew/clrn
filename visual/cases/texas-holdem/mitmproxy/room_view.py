@@ -15,7 +15,7 @@ class RoomView:
 
     def configure(self, mode):
         """校验房间展示模式并清除先前绑定的房间与用户。"""
-        if mode not in (None, 'hall', 'record-v2', 'guest', 'gameplay'):
+        if mode not in (None, 'hall', 'record-v2', 'guest', 'gameplay', 'panels'):
             raise ValueError('Unknown room view')
         self.mode, self.room_id, self.self_id = mode, None, None
 

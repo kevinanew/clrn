@@ -36,15 +36,16 @@ export class TexasProxy {
     return this.proxy.command('texas/view', { mode: 'hall' });
   }
   /**
-   * 为大厅、游客和静态牌局截图启用对应的房间展示夹具。
+   * 为需要观察建房响应的视觉场景设置房间展示模式。
    * @param pageLabel - 当前视觉页面的场景标识。
    */
   async configureScenarioRoomView(pageLabel: string): Promise<void> {
-    const modes: Partial<Record<string, 'hall' | 'guest' | 'gameplay'>> = {
+    const modes: Partial<Record<string, 'hall' | 'guest' | 'gameplay' | 'panels'>> = {
       signed_in_texas_hall: 'hall',
       signed_in_texas_hall_variants: 'hall',
       signed_in_texas_table_states: 'guest',
       signed_in_texas_game: 'gameplay',
+      signed_in_texas_panels: 'panels',
     };
     const mode = modes[pageLabel];
     if (mode) await this.proxy.command('texas/view', { mode });
