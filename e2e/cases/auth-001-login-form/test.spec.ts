@@ -1,5 +1,5 @@
 /** 验证游客用户名登录表单及窄屏 Staging 提示布局。 */
-import type { Locator } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expectBuildVersion } from '../../helpers/assertions';
 import { expect, test } from '../../helpers/diagnostic-test';
 import { environment } from '../../helpers/environment';
@@ -41,19 +41,43 @@ async function overlaps(notice: Locator, field: Locator): Promise<boolean> {
   return Math.min(sharedWidth, sharedHeight) > 0;
 }
 
-test('AUTH-001：窄屏 Staging 提示不会盖住用户名登录表单', /** 验证游客路径上的密码框、自动登录说明和找回密码入口。
- * @param root0 - 当前浏览器项目及需要的新页面与上下文。 */ async ({ page, context, isMobile }) => {
-  test.skip(!isMobile, '本例验证触屏手机视口');
+/**
+ * 通过私人房游客入口打开 320×568 英文登录方式页。
+ * @param page - 当前用例的隔离页面。
+ * @param context - 当前用例的浏览器上下文。
+ */
+async function openNarrowSignInChooser(page: Page, context: BrowserContext) {
   await page.setViewportSize({ width: 320, height: 568 });
   await prepareContext(context);
   await context.addInitScript(
-    /** 使用英语加载登录表单及 Staging 提示。 */ () => localStorage.setItem('app.language.code.key', 'en'),
+    /** 使用英语加载登录方式页和 Staging 提示。 */ () => localStorage.setItem('app.language.code.key', 'en'),
   );
   await openHall(page);
   if (environment.expectedBuildSha) {
     await expectBuildVersion(page, environment.stagingUrl);
   }
   await (await unique(page, 'personal-house-join')).tap();
+  await expect(await unique(page, 'username-or-email-sign-in-button')).toBeVisible();
+}
+
+test('AUTH-001：窄屏登录方式页 Staging 提示不会盖住找回密码入口', /** 验证第一层登录方式页的英文链接与 Staging 提示不相交。
+ * @param root0 - 当前浏览器项目及需要的新页面与上下文。 */ async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, '本例验证触屏手机视口');
+  await openNarrowSignInChooser(page, context);
+  const notice = await unique(page, 'switch-to-production-tip-container');
+  const forgot = await unique(page, 'forget-password-button-title');
+  await expect(forgot).toHaveText('Forgot password');
+  await forgot.scrollIntoViewIfNeeded();
+  await expect.poll(
+    /** 等待登录方式页布局稳定，检查提示与找回密码链接的边界。 */ () => overlaps(notice, forgot),
+    { message: 'Staging 提示不应遮挡登录方式页的找回密码入口' },
+  ).toBe(false);
+});
+
+test('AUTH-001：窄屏 Staging 提示不会盖住用户名登录表单', /** 验证游客路径上的密码框、自动登录说明和找回密码入口。
+ * @param root0 - 当前浏览器项目及需要的新页面与上下文。 */ async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, '本例验证触屏手机视口');
+  await openNarrowSignInChooser(page, context);
   await (await unique(page, 'username-or-email-sign-in-button')).tap();
   const notice = await unique(page, 'switch-to-production-tip-container');
   const layoutExpect = expect.configure({ soft: true });

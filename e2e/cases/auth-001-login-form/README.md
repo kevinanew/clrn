@@ -11,6 +11,7 @@ P1；线上 staging；桌面及手机；游客，不提交登录请求。常规�
 | 大厅点击登录、用户名或邮箱登录 | 用户名和密码输入框可见 |
 | 填写示例文字 | 输入值正确，密码框的类型为 password |
 | 查看找回密码入口 | 入口可见 |
+| 320×568 移动视口从大厅点「加入私人房」，停在登录方式页 | Staging 提示及正式版链接不遮挡「Forgot password」 |
 | 320×568 移动视口从大厅点「加入私人房」，进入用户名／邮箱登录 | Staging 提示及正式版链接不遮挡密码框、自动登录说明和找回密码入口 |
 
 窄屏用例已由默认功能测试收集。单独复测可在 `e2e/` 运行：
@@ -26,7 +27,7 @@ npm run test:functional:existing -- auth-001-login-form --project mobile --grep 
 
 `hall-sign-in-button`、`username-or-email-sign-in-button`、`username-input`、
 `password-input`、`forget-password-button` 均应唯一。窄屏场景通过 `personal-house-join` 进入登录，检查
-`switch-to-production-tip-container` 与密码框、`auto-sign-in-text`、找回密码入口的可见元素边界。
+`switch-to-production-tip-container` 与登录方式页 `forget-password-button-title` 的可见元素边界。进入用户名或邮箱表单后，检查该提示与密码框、`auto-sign-in-text`、找回密码入口的可见元素边界。
 
 ## 关联问题
 
@@ -35,3 +36,5 @@ npm run test:functional:existing -- auth-001-login-form --project mobile --grep 
 - [kevinanew/laiwan_react_native#7366](https://github.com/kevinanew/laiwan_react_native/issues/7366)
 - [kevinanew/laiwan_react_native#7367](https://github.com/kevinanew/laiwan_react_native/pull/7367)
 - [kevinanew/clrn#171](https://github.com/kevinanew/clrn/pull/171)
+- [kevinanew/laiwan_react_native#7371](https://github.com/kevinanew/laiwan_react_native/issues/7371)
+- [kevinanew/clrn#174](https://github.com/kevinanew/clrn/pull/174)
