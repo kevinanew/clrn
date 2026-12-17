@@ -16,7 +16,9 @@ const secret = 'https://release.invalid:9443/private?token=synthetic-token Beare
  * @param output - 持久化内容。
  */
 function verifyPrivacy(output) {
-  for (const value of ['release.invalid', '9443', '/private', 'synthetic-', '127.0.0.1']) assert.ok(!output.includes(value), value);
+  for (const value of ['release.invalid', '/private', 'synthetic-', '127.0.0.1']) assert.ok(!output.includes(value), value);
+  assert.doesNotMatch(output, /[\w.\]]:9443\b/, '诊断不记录地址中的端口');
+  assert.doesNotMatch(output, /"(?:localPort|remotePort|port)"\s*:/, '诊断不记录独立端口字段');
 }
 
 test('连接事件模拟与请求使用同一编号，关闭原因未知不猜测且持久化不含连接值', /** 验证连接事件模拟与请求使用同一编号，关闭原因未知不猜测且持久化不含连接值。
@@ -86,6 +88,8 @@ test('无响应头的读取失败不能记为默认200，已发200后的中断�
 
 test('实际静态服务成功、404和文件流失败仍保持原传输结果且可关联服务收到的请求', /** 验证实际静态服务成功、404和文件流失败仍保持原传输结果且可关联服务收到的请求。
  * @param context - 当前浏览器或测试上下文。 */ async context => {
+  const observedAt = 1797507359443;
+  context.mock.method(Date, 'now', /** 返回包含测试端口数字的时间戳。 */ () => observedAt);
   const directory = await mkdtemp(path.join(tmpdir(), 'clrn-static-diagnostic-'));
   context.after(/** 清理发布诊断输出及临时文件。 */ () => rm(directory, { force: true, recursive: true }));
   await writeFile(path.join(directory, 'index.html'), 'isolated static fixture');
@@ -118,6 +122,7 @@ test('实际静态服务成功、404和文件流失败仍保持原传输结果�
  * @param event - 当前触发的事件。 */ event => event.connectionId && event.requestId));
   const configuration = events.find(/** 查找满足以下条件的首个条目：`event.event === 'release.listen'`。
  * @param event - 当前触发的事件。 */ event => event.event === 'release.listen');
+  assert.equal(configuration.observedAt, observedAt);
   assert.equal(configuration.keepAliveTimeoutMs, server.keepAliveTimeout);
   assert.equal(configuration.keepAliveTimeoutBufferMs, server.keepAliveTimeoutBuffer);
   verifyPrivacy(JSON.stringify(events));
