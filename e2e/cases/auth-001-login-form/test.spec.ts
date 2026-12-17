@@ -1,4 +1,8 @@
+/** 验证游客用户名登录表单及窄屏 Staging 提示布局。 */
+import type { Locator } from '@playwright/test';
+import { expectBuildVersion } from '../../helpers/assertions';
 import { expect, test } from '../../helpers/diagnostic-test';
+import { environment } from '../../helpers/environment';
 import { openHall, openLoginForm, prepareContext, unique } from '../_shared/page';
 
 test('AUTH-001：打开用户名登录表单，密码输入被遮蔽', /** 验证AUTH-001：打开用户名登录表单，密码输入被遮蔽。
@@ -18,4 +22,47 @@ test('AUTH-001：打开用户名登录表单，密码输入被遮蔽', /** 验�
     await expect(password).toHaveAttribute('type', 'password');
     await expect(await unique(page, 'forget-password-button')).toBeVisible();
   });
+});
+
+/**
+ * 判断两个可见元素的页面边界是否相交，滚动位置不会改变结果。
+ * @param notice - Staging 提示及正式版链接的容器。
+ * @param field - 当前登录表单中的可见元素。
+ */
+async function overlaps(notice: Locator, field: Locator): Promise<boolean> {
+  const [noticeBox, fieldBox] = await Promise.all([notice.boundingBox(), field.boundingBox()]);
+  if (!noticeBox || !fieldBox) {
+    throw new Error('Staging 提示或登录表单元素缺少布局边界');
+  }
+  const sharedWidth = Math.min(noticeBox.x + noticeBox.width, fieldBox.x + fieldBox.width)
+    - Math.max(noticeBox.x, fieldBox.x);
+  const sharedHeight = Math.min(noticeBox.y + noticeBox.height, fieldBox.y + fieldBox.height)
+    - Math.max(noticeBox.y, fieldBox.y);
+  return Math.min(sharedWidth, sharedHeight) > 0;
+}
+
+test('AUTH-001：窄屏 Staging 提示不会盖住用户名登录表单', /** 验证游客路径上的密码框、自动登录说明和找回密码入口。
+ * @param root0 - 当前浏览器项目及需要的新页面与上下文。 */ async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, '本例验证触屏手机视口');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await prepareContext(context);
+  await context.addInitScript(
+    /** 使用英语加载登录表单及 Staging 提示。 */ () => localStorage.setItem('app.language.code.key', 'en'),
+  );
+  await openHall(page);
+  if (environment.expectedBuildSha) {
+    await expectBuildVersion(page, environment.stagingUrl);
+  }
+  await (await unique(page, 'personal-house-join')).tap();
+  await (await unique(page, 'username-or-email-sign-in-button')).tap();
+  const notice = await unique(page, 'switch-to-production-tip-container');
+  const layoutExpect = expect.configure({ soft: true });
+
+  for (const testId of ['password-input', 'auto-sign-in-text', 'forget-password-button']) {
+    const field = await unique(page, testId);
+    await layoutExpect.poll(
+      /** 等待导航动画完成，确认提示区域与表单元素分开。 */ () => overlaps(notice, field),
+      { message: `Staging 提示不应遮挡 ${testId}` },
+    ).toBe(false);
+  }
 });
