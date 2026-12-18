@@ -4,7 +4,8 @@ import test from 'node:test';
 import { readRequestJson } from './requestJson';
 
 for (const [operation, status, reason] of [
-  ['room-delete', 500, 'http-error'], ['room-create', 200, 'business-rejected'],
+  ['room-delete', 500, 'http-error'], ['room-delete', 200, 'business-rejected'],
+  ['room-create', 200, 'business-rejected'],
   ['room-create', 500, 'http-error'], ['leaderboard-statistics', 503, 'http-error'],
 ] as const) {
   test(`${operation} HTTP ${status} 记录有限分类，正文或附件失败不覆盖原始错误`, /** 验证拒绝诊断及其失败优先级。
