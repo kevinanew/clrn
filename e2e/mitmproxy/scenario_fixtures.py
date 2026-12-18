@@ -151,19 +151,6 @@ class ScenarioFixtures:
         gate = self.gate
         await gate.wait()
 
-    def is_feedback(self, flow):
-        """反馈页面来源由运行输入提供，协议、主机和端口必须全部匹配。"""
-        configured = os.environ.get('MITMPROXY_FEEDBACK_ORIGIN', '')
-        try:
-            target = urlsplit(configured)
-            return (target.scheme == 'https' and target.hostname is not None
-                    and not target.username and not target.password and target.path in ('', '/')
-                    and not target.query and not target.fragment
-                    and flow.request.scheme == target.scheme and flow.request.host == target.hostname
-                    and flow.request.port == (target.port or 443))
-        except ValueError:
-            return False
-
     def blocks_payment(self, path, method):
         """固定商品仅用于展示；视觉环境和商城场景不得发出真实订单写入。"""
         return ((self.visual or self.name == 'mall') and isinstance(path, str)
@@ -192,12 +179,6 @@ class ScenarioFixtures:
         if self.visual and (flow.request.host == 'freshchat.com' or flow.request.host.endswith('.freshchat.com')):
             if flow.killable:
                 flow.kill()
-            return
-        if self.visual and self.is_feedback(flow) and method == 'GET':
-            flow.response = http.Response.make(200,
-                b'<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
-                b'<body style="margin:0;background:#f5f5f5"></body></html>',
-                {'Content-Type': 'text/html; charset=utf-8'})
             return
         if not is_staging(flow.request.host) or method == 'OPTIONS':
             return

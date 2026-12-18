@@ -28,7 +28,7 @@ test('SETTINGS-004：客服、常见问题与各平台下载帮助浏览', /** �
   await test.step('从联系客服进入常见问题，并查看分享图文说明', /** 执行从联系客服进入常见问题，并查看分享图文说明。 */ async () => {
     await openSetting(page, 'contact-us');
     await expect(await unique(page, 'online-service-button')).toHaveText('在线客服');
-    await expect(await unique(page, 'feedback-button')).toHaveText('问题反馈');
+    await expect(page.getByTestId('feedback-button')).toHaveCount(0);
     await (await unique(page, 'faq-button')).click();
     await expect(await unique(page, 'faq-screen')).toContainText('如何创建自己的牌局？');
     await expect(await unique(page, 'faq-item-share_laiwan')).toHaveText('分享『来玩』');

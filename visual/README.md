@@ -109,7 +109,6 @@ e2e/.venv/bin/python -m unittest discover -s e2e/mitmproxy -v
 | FAQ | 我的 tab → `faq` | 测试账号 | |
 | FAQ 详情 | FAQ → `faq-item-share_laiwan` | 测试账号 | |
 | 联系我们 | 我的 tab → `contact-us` | 测试账号 | |
-| 意见反馈 | 联系我们 → `feedback-button`（UserReport 已 mock 空白页） | 测试账号 | |
 | 分享 | 我的 tab → `share-app` | 测试账号 | |
 | 官网列表 | 我的 tab → `official-site` | 测试账号 | |
 | 下载帮助 | 我的 tab → `download-help` | 测试账号 | |
@@ -125,7 +124,7 @@ e2e/.venv/bin/python -m unittest discover -s e2e/mitmproxy -v
 
 视口：**desktop (1440×900)** 与 **mobile (375×812)**。应用在 desktop 也是居中窄列布局，
 **纯静态子页（消息二级页/个人资料/编辑昵称·签名/账号安全及其绑手机·绑邮箱·改密·注销首屏/等级/购买记录/
-游戏记录/礼品卡及其兑换·已过期/钱包流水/创建俱乐部/FAQ/FAQ 详情/联系我们/意见反馈/分享/官网列表/
+游戏记录/礼品卡及其兑换·已过期/钱包流水/创建俱乐部/FAQ/FAQ 详情/联系我们/分享/官网列表/
 下载帮助及其子页/关于/应用管理/俱乐部通知/Telegram/语言设置/忘记密码及其邮箱·短信表单/
 手机号登录/选区号/用户协议/隐私政策）只保留 mobile 视口**，
 其余页面覆盖双视口（对应 `cases/<功能>/scenarios.ts` 的 `viewports` 字段控制）。
@@ -169,7 +168,6 @@ e2e/.venv/bin/python -m unittest discover -s e2e/mitmproxy -v
 - 拼三张滑杆加注等无法通过 UI 到达的界面及本轮未覆盖范围见[拼三张覆盖清单](cases/zhajinhua/COVERAGE.md)
 - 德州猜牌记录等当前无法通过 UI 到达的源码界面，原因见[德州覆盖清单](cases/texas-holdem/COVERAGE.md)；RTC 实时音视频已下线，文本和语音消息覆盖继续保留
 - MatchTexasHoldem 独立匹配页：需浮动匹配态才能进入；大厅内嵌匹配区已覆盖
-- 意见反馈第三方列表内容：UserReport 远端会变，已由 Python 视觉环境夹具返回空白页，只回归导航壳与标题栏
 
 ### 登录态如何实现（分片采集 + 逐场景注入）
 
