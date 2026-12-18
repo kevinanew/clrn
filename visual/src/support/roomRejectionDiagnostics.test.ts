@@ -3,10 +3,12 @@ import { test as playwrightTest } from '@playwright/test';
 import test from 'node:test';
 import { readRequestJson } from './requestJson';
 
-for (const [operation, status, reason] of [
-  ['room-delete', 500, 'http-error'], ['room-delete', 200, 'business-rejected'],
-  ['room-create', 200, 'business-rejected'],
-  ['room-create', 500, 'http-error'], ['leaderboard-statistics', 503, 'http-error'],
+for (const [operation, status, reason, category] of [
+  ['room-delete', 500, 'http-error', 'server_error'],
+  ['room-delete', 200, 'business-rejected', 'service_call_error'],
+  ['room-create', 200, 'business-rejected', 'server_error'],
+  ['room-create', 500, 'http-error', 'server_error'],
+  ['leaderboard-statistics', 503, 'http-error', 'server_error'],
 ] as const) {
   test(`${operation} HTTP ${status} 记录有限分类，正文或附件失败不覆盖原始错误`, /** 验证拒绝诊断及其失败优先级。
    * @param context - 当前测试的模拟范围。 */ async context => {
@@ -25,11 +27,11 @@ for (const [operation, status, reason] of [
     const response = {
       /** 返回模拟响应的真实状态。 */ status: () => status,
       /** 按实际状态判断 HTTP 是否成功。 */ ok: () => status === 200,
-      /** 返回包含合成敏感信息的错误正文。 */ json: async () => ({ error_type: 'server_error', code: 42, errors: 'synthetic-secret' }),
+      /** 返回包含合成敏感信息的错误正文。 */ json: async () => ({ error_type: category, code: 42, errors: 'synthetic-secret' }),
     };
     const originalError = new RegExp(`status=${status} .*reason=${reason}`);
     await assert.rejects(readRequestJson(response, operation), originalError);
-    assert.equal(JSON.parse(attachments[0]).category, 'server_error');
+    assert.equal(JSON.parse(attachments[0]).category, category);
     assert.doesNotMatch(attachments[0], /synthetic-secret/);
     await assert.rejects(readRequestJson({ ...response,
       /** 未知类型中的自由文本仅保留哈希。 */ json: async () => ({ error_type: 'private-token@example.invalid', errors: 'synthetic-secret' }),
