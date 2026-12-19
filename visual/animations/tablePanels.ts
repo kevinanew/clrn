@@ -76,7 +76,7 @@ async function captureSeatGuides(page: Page, info: TestInfo, game: 'texas' | 'zh
     // 后续面板的采样会因网络等待推进不同虚拟时长。座位动画已独立验证，
     // 其背景仅固定到真实循环起点，保留箭头、座位和面板遮挡的完整像素比较。
     await page.addStyleTag({ content: '[data-testid^="seat-guide-"] :has(> img) { transform: translateY(0px) !important; }' });
-    await expect(arrows).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+    await expect(arrows.and(page.locator('[data-testid^="seat-guide-"] :has(> img)'))).toHaveCount(9);
   }
 }
 
