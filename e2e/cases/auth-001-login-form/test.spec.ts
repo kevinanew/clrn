@@ -1,9 +1,7 @@
 /** 验证游客用户名登录表单及窄屏 Staging 提示布局。 */
-import type { BrowserContext, Locator, Page } from '@playwright/test';
-import { expectBuildVersion } from '../../helpers/assertions';
+import type { Locator } from '@playwright/test';
 import { expect, test } from '../../helpers/diagnostic-test';
-import { environment } from '../../helpers/environment';
-import { openHall, openLoginForm, prepareContext, unique } from '../_shared/page';
+import { openHall, openLoginForm, openNarrowSignInChooser, prepareContext, unique } from '../_shared/page';
 
 test('AUTH-001：打开用户名登录表单，密码输入被遮蔽', /** 验证AUTH-001：打开用户名登录表单，密码输入被遮蔽。
  * @param root0 - 当前调用提供的页面、账号或其他夹具。 */ async ({ page, context }) => {
@@ -39,25 +37,6 @@ async function overlaps(notice: Locator, field: Locator): Promise<boolean> {
   const sharedHeight = Math.min(noticeBox.y + noticeBox.height, fieldBox.y + fieldBox.height)
     - Math.max(noticeBox.y, fieldBox.y);
   return Math.min(sharedWidth, sharedHeight) > 0;
-}
-
-/**
- * 通过私人房游客入口打开 320×568 英文登录方式页。
- * @param page - 当前用例的隔离页面。
- * @param context - 当前用例的浏览器上下文。
- */
-async function openNarrowSignInChooser(page: Page, context: BrowserContext) {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await prepareContext(context);
-  await context.addInitScript(
-    /** 使用英语加载登录方式页和 Staging 提示。 */ () => localStorage.setItem('app.language.code.key', 'en'),
-  );
-  await openHall(page);
-  if (environment.expectedBuildSha) {
-    await expectBuildVersion(page, environment.stagingUrl);
-  }
-  await (await unique(page, 'personal-house-join')).tap();
-  await expect(await unique(page, 'username-or-email-sign-in-button')).toBeVisible();
 }
 
 test('AUTH-001：窄屏登录方式页 Staging 提示不会盖住找回密码入口', /** 验证第一层登录方式页的英文链接与 Staging 提示不相交。

@@ -9,6 +9,7 @@ P1：邮件和短信两条找回密码路径的输入与返回导航。默认 ht
 | 操作 | 预期 |
 | --- | --- |
 | 用户名登录 → 找回密码 → 邮件/短信 → 填写联系方式 → 返回方式选择 → 返回用户名登录 | 对应输入可编辑，下一步可见，返回恢复选择页与原登录表单。 |
+| 320×568 英文手机视口 → 私人房游客登录方式页 → Forgot password → Reset Password by Email → 填写邮箱 | 邮箱框右边界不超出表单；聚焦后返回按钮保持原位置。 |
 
 ## 定位契约
 
@@ -17,3 +18,13 @@ forget-password-button、reset-password-by-email-button、reset-password-by-sms-
 ## 关联问题
 
 2026-09-26 已使用真实 Playwright 探索线上入口。不会点击下一步，覆盖范围止于验证码发送之前；邮箱使用 example.invalid。不注册、不发验证码、不改密、不提交登录凭据。
+
+### 窄屏邮箱表单回归
+
+关联 [kevinanew/laiwan_react_native#7406](https://github.com/kevinanew/laiwan_react_native/issues/7406)。
+修复前构建 `7fc52cd8e6b20b9d7aadfb47a4fbc399af170271` 上该用例的邮箱框右边界断言失败。应用修复前单独运行：
+
+```sh
+cd e2e
+E2E_REPRODUCE_EMAIL_RECOVERY_LAYOUT=1 E2E_EXPECT_BUILD_SHA=7fc52cd8e6b20b9d7aadfb47a4fbc399af170271   npm run test:functional:existing -- auth-005-password-recovery --project mobile --grep 窄屏
+```
