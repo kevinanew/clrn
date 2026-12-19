@@ -22,9 +22,10 @@ forget-password-button、reset-password-by-email-button、reset-password-by-sms-
 ### 窄屏邮箱表单回归
 
 关联 [kevinanew/laiwan_react_native#7406](https://github.com/kevinanew/laiwan_react_native/issues/7406)。
-修复前构建 `7fc52cd8e6b20b9d7aadfb47a4fbc399af170271` 上该用例的邮箱框右边界断言失败。应用修复前单独运行：
+修复前构建 `7fc52cd8e6b20b9d7aadfb47a4fbc399af170271` 和 `9880834aacafb99daaad65ed534495cc6133e456` 上该用例的邮箱框右边界断言失败。修复构建 `f6276356b3081532cf30390f7c40b2f81c64e033` 验证通过，已纳入默认功能回归。单独复测：
 
 ```sh
 cd e2e
-E2E_REPRODUCE_EMAIL_RECOVERY_LAYOUT=1 E2E_EXPECT_BUILD_SHA=7fc52cd8e6b20b9d7aadfb47a4fbc399af170271   npm run test:functional:existing -- auth-005-password-recovery --project mobile --grep 窄屏
+E2E_EXPECT_BUILD_SHA=f6276356b3081532cf30390f7c40b2f81c64e033 \
+  npm run test:functional:existing -- auth-005-password-recovery --project mobile --grep 窄屏
 ```

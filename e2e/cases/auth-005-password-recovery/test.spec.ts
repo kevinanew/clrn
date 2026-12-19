@@ -48,7 +48,6 @@ async function alignedWithForm(field: Locator, next: Locator): Promise<boolean> 
 test('AUTH-005：窄屏英文邮箱找回密码表单聚焦前后完整可见', /** 验证输入框和聚焦后导航在窄屏内。
  * @param root0 - 当前项目和隔离浏览器夹具。 */ async ({ page, context, isMobile }) => {
   test.skip(!isMobile, '本例验证触屏手机视口');
-  test.skip(process.env.E2E_REPRODUCE_EMAIL_RECOVERY_LAYOUT !== '1', '待应用修复后纳入默认回归');
   await openNarrowSignInChooser(page, context);
   await (await unique(page, 'forget-password-button-title')).tap();
   await (await unique(page, 'reset-password-by-email-button')).tap();
