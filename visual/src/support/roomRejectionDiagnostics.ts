@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const categories = new Set(['server_error', 'invalid_parameter', 'permission_denied', 'insufficient_balance',
+const categories = new Set(['server_error', 'service_call_error', 'invalid_parameter', 'permission_denied', 'insufficient_balance',
   'not_enough_diamond', 'invalid_token', 'room_limit_exceeded']);
 
 /** 提取可安全写入报告的有限诊断。
