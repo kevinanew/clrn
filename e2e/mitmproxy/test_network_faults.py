@@ -27,8 +27,7 @@ def flow(url, method="GET", body=b"", token=None):
 
 def source_environment():
     """为离线用例提供确切虚构来源，退出用例时恢复原始环境。"""
-    return patch.dict('os.environ', {'MITMPROXY_API_HOSTS': '["node-0.service.invalid", "node-4.service.invalid", "node-7.service.invalid", "node-8.service.invalid", "node-15.service.invalid", "candidate-0.node-18.service.invalid", "candidate-1.node-18.service.invalid", "candidate-2.node-18.service.invalid"]',
-            'MITMPROXY_FEEDBACK_ORIGIN': 'https://feedback.invalid'})
+    return patch.dict('os.environ', {'MITMPROXY_API_HOSTS': '["node-0.service.invalid", "node-4.service.invalid", "node-7.service.invalid", "node-8.service.invalid", "node-15.service.invalid", "candidate-0.node-18.service.invalid", "candidate-1.node-18.service.invalid", "candidate-2.node-18.service.invalid"]'})
 
 
 class NetworkFaultTests(unittest.IsolatedAsyncioTestCase):

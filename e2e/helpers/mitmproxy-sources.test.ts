@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import path from 'node:path';
-import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { mitmproxySources } from './mitmproxy-sources';
 
-test('代理只使用真实节点资料中的确切来源和本轮发布包的反馈分支', /** 验证代理只使用真实节点资料中的确切来源和本轮发布包的反馈分支。 */ async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'proxy-sources-'));
+test('代理只使用真实节点资料中的确切来源', /** 验证代理只使用真实节点资料中的确切来源。 */ async () => {
   const fetch = globalThis.fetch;
   const calls: string[] = [];
   try {
-    const scripts = path.join(directory, '_expo/static/js/web');
-    await mkdir(scripts, { recursive: true });
-    await writeFile(path.join(scripts, 'index-fixture.js'),
-      'testID:"feedback-user-report-screen",uri:config.isStagingEnvironment()?\'https://feedback.invalid/form/\':\'https://other.invalid/form/\'');
     /**
      * 模拟只读节点资料，验证请求参数。
      * @param address - 当前请求地址。
@@ -30,15 +22,13 @@ test('代理只使用真实节点资料中的确切来源和本轮发布包的�
       assert.equal(options.redirect, 'error', '真实节点读取必须拒绝重定向');
       return Response.json({ ok: true, result: { servers: { 'node-a.invalid': '不保存地址', 'node-b.invalid': '不保存地址' } } });
     };
-    const input = { VISUAL_API_BASE_URL: 'https://root.invalid', CLRN_RELEASE_WEB_ROOT: directory };
+    const input = { VISUAL_API_BASE_URL: 'https://root.invalid', CLRN_RELEASE_WEB_ROOT: '/unused/release' };
     const configured = await mitmproxySources(input);
     assert.deepEqual(JSON.parse(configured.MITMPROXY_API_HOSTS!), ['root.invalid', 'node-a.invalid', 'node-b.invalid']);
-    assert.equal(configured.MITMPROXY_FEEDBACK_ORIGIN, 'https://feedback.invalid');
     assert.deepEqual(calls, ['https://root.invalid/public/v13/metadata/servers']);
     assert.deepEqual(await mitmproxySources(input), configured, '同轮代理复用只读资料，不重复请求');
   } finally {
     globalThis.fetch = fetch;
-    await rm(directory, { recursive: true, force: true });
   }
 });
 
@@ -91,6 +81,6 @@ test('同轮并发共享失败但不自动重试，后续独立初始化重新�
 });
 
 test('离线来源必须明确输入且不发起真实请求', /** 验证离线来源必须明确输入且不发起真实请求。 */ async () => {
-  const input = { MITMPROXY_API_HOSTS: '["api.invalid"]', MITMPROXY_FEEDBACK_ORIGIN: 'https://feedback.invalid' };
+  const input = { MITMPROXY_API_HOSTS: '["api.invalid"]' };
   assert.equal(await mitmproxySources(input), input);
 });

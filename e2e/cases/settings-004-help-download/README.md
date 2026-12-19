@@ -14,7 +14,7 @@ settings-list、faq-button、faq-item-share_laiwan、faq-detail-image、download
 
 ## 关联问题
 
-2026-09-26 已通过真实浏览器探索导航。虚拟列表用真实滚轮挂载。不发送客服消息或下载；第三方 UserReport 探索只有 loading，反馈内容未覆盖。
+2026-09-26 已通过真实浏览器探索导航。虚拟列表用真实滚轮挂载。不发送客服消息或下载。
 
 账号由 `_shared/read-account-fixture.ts` 的 `signedInAccount` 提供，使用 `E2E_TEST_USERNAME` / `E2E_TEST_PASSWORD`（未设置时使用默认 staging 测试账号）。每例独立上下文并串行登录，阻断自动注册，不跨认证回归复用旧会话；读取真实钱包，无余额要求。
 
