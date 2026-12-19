@@ -13,12 +13,12 @@
 
 原问题中隐藏大厅的通知按钮仍可被 Tab 聚焦，按 Enter 会意外进入登录页。
 
-当前应用构建 0b2ba74e30f4d5f0aa5d800eefdcd97bc6fafb98 含此缺陷；为避免阻断默认 CI，暂时单独运行本例，修复版本通过后移除临时开关。
+应用旧构建 `0b2ba74e30f4d5f0aa5d800eefdcd97bc6fafb98` 曾复现此缺陷。修复构建 `29196aabd67549a00479c55a4e6f598ef6f1703e` 的 H5 Staging 桌面及手机复测均通过，本例已纳入默认功能回归。默认 CI 按当前检出提交的 `deployments/staging.json` 固定 Release。本分支已同步至包含该修复的构建 `79f034ae322a281172fbb51656c3c0c4c94eddea`。直接运行单例时可指定该构建：
 
 ```sh
 cd e2e
-E2E_REPRODUCE_HIDDEN_TAB_FOCUS=1 E2E_EXPECT_BUILD_SHA=0b2ba74e30f4d5f0aa5d800eefdcd97bc6fafb98 \
-  npm run test:functional:existing -- hall-007-hidden-tab-keyboard-focus --project desktop
+E2E_EXPECT_BUILD_SHA=79f034ae322a281172fbb51656c3c0c4c94eddea \
+  npm run test:functional:existing -- hall-007-hidden-tab-keyboard-focus
 ```
 
 ## 关联问题
