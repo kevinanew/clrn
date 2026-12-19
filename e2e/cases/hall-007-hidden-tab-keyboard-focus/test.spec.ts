@@ -4,8 +4,6 @@ import { expectBuildVersion } from '../../helpers/assertions';
 import { environment } from '../../helpers/environment';
 import { openHall, unique } from '../_shared/page';
 
-test.skip(process.env.E2E_REPRODUCE_HIDDEN_TAB_FOCUS !== '1', '待应用修复后纳入默认回归');
-
 test('HALL-007：游客切换到我的页面后 Tab 不会进入隐藏大厅', /** 使用真实浏览器键盘遍历焦点。
  * @param fixtures - Playwright 提供的独立浏览器页面。 */ async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
