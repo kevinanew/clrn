@@ -131,8 +131,8 @@ e2e/.venv/bin/python -m unittest discover -s e2e/mitmproxy -v
 
 主干新增德州状态的 198 张三语言基准与本次战绩的 372 张基准均纳入执行清单。
 
-- 全量（`VISUAL_LOCALES=all`）= 每语言 **479 张**，三语言共 **1437 张**（423 个场景）
-- 默认仅简中 = **479 张**（141 个场景）
+- 全量（`VISUAL_LOCALES=all`）= 每语言 **478 张**，三语言共 **1434 张**（420 个场景）
+- 默认仅简中 = **478 张**（140 个场景）
 - 核心范围（`VISUAL_SCOPE=core`）= 简中 **412 张**（74 个场景）
   （大厅、未登录私人局、登录首页、用户名登录、未登录俱乐部、游客牌局登录提示、搜索登录提示、登录后大厅/消息/私人局/俱乐部/我的/商城）
 
@@ -200,8 +200,8 @@ e2e/.venv/bin/python -m unittest discover -s e2e/mitmproxy -v
 
 ```bash
 cd visual
-pnpm run test          # 简中 479 张
-pnpm run test:all      # 全部语言 1437 张
+pnpm run test          # 简中 478 张
+pnpm run test:all      # 全部语言 1434 张
 pnpm run test:locales  # 繁中与英文
 pnpm run reference    # 在 Linux 重建线上基准，需审核差异
 pnpm run approve      # reference 的兼容别名；仍需选择场景并逐图审核
@@ -252,9 +252,9 @@ cd visual && VISUAL_FILTER=zh-Hans_desktop pnpm run test     # 只跑简中桌�
 
 | 值 | 用途 |
 | --- | --- |
-| `zh-Hans`（默认） | 本地单语言检查（479 张） |
+| `zh-Hans`（默认） | 本地单语言检查（478 张） |
 | `zh-Hant,en` | 仅非简中语言 |
-| `all` | 全量 1437 张（GitHub Actions 默认范围） |
+| `all` | 全量 1434 张（GitHub Actions 默认范围） |
 
 环境变量 `VISUAL_SCOPE`：
 
@@ -266,7 +266,7 @@ cd visual && VISUAL_FILTER=zh-Hans_desktop pnpm run test     # 只跑简中桌�
 ## CI
 
 [视觉工作流](../.github/workflows/visual.yml) 在视觉相关 PR、`master` 代码合入和应用部署调用时，
-均访问线上并检查三种语言的完整场景，共 1437 张截图。部署记录单独推送到 `master` 时，
+均访问线上并检查三种语言的完整场景，共 1434 张截图。部署记录单独推送到 `master` 时，
 由部署工作流调用画面测试，避免同一部署重复运行；仓库没有定时画面任务。
 CI 按「应用 app」「德州 texas」「拼三张 zhajinhua」和三种语言拆为九个独立任务并行执行。
 应用每种语言覆盖 237 张，德州每种语言覆盖 190 张，拼三张覆盖 52 张，各任务分别保存失败报告。

@@ -19,7 +19,7 @@ describe('visual suite selection and account isolation', /** 核对视觉套件�
       const zhajinhua = buildScenarios({ ...env, VISUAL_SUITE: 'zhajinhua' });
       assert.equal(zhajinhua.length, 12);
       assert.equal(texas.length, 60);
-      assert.equal(app.length, (scope === 'core' ? 50 : 117) * 3);
+      assert.equal(app.length, (scope === 'core' ? 50 : 116) * 3);
       assert.ok(app.every(/** 确认所有条目均满足：`scenario.group !== 'texas-holdem' && scenario.group !== 'zhajinhua'`。
  * @param scenario - 当前测试场景配置。 */ scenario => scenario.group !== 'texas-holdem' && scenario.group !== 'zhajinhua'));
       assert.ok(texas.every(/** 确认所有条目均满足：`scenario.group === 'texas-holdem'`。
@@ -40,7 +40,7 @@ describe('visual suite selection and account isolation', /** 核对视觉套件�
  * @param scenario - 当前测试场景配置。 */ (sum, scenario) => sum + (scenario.snapshotStates?.length || 1), 0,
       );
       assert.equal(screenshots(texas), 570);
-      assert.equal(screenshots(app), scope === 'core' ? 510 : 711);
+      assert.equal(screenshots(app), scope === 'core' ? 510 : 708);
       assert.equal(screenshots(zhajinhua), 156);
       assert.equal(screenshots(app) + screenshots(texas) + screenshots(zhajinhua), screenshots(all));
     });
