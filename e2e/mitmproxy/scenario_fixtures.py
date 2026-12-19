@@ -151,19 +151,6 @@ class ScenarioFixtures:
         gate = self.gate
         await gate.wait()
 
-    def is_feedback(self, flow):
-        """反馈页面来源由运行输入提供，协议、主机和端口必须全部匹配。"""
-        configured = os.environ.get('MITMPROXY_FEEDBACK_ORIGIN', '')
-        try:
-            target = urlsplit(configured)
-            return (target.scheme == 'https' and target.hostname is not None
-                    and not target.username and not target.password and target.path in ('', '/')
-                    and not target.query and not target.fragment
-                    and flow.request.scheme == target.scheme and flow.request.host == target.hostname
-                    and flow.request.port == (target.port or 443))
-        except ValueError:
-            return False
-
     def blocks_payment(self, path, method):
         """固定商品仅用于展示；视觉环境和商城场景不得发出真实订单写入。"""
         return ((self.visual or self.name == 'mall') and isinstance(path, str)
@@ -186,27 +173,45 @@ class ScenarioFixtures:
             return
         path = urlsplit(flow.request.path).path
         method = flow.request.method
-        own_club_list = (self.user_id and method == 'GET' and path == '/v10/club'
-                         and parse_qs(urlsplit(flow.request.path).query, keep_blank_values=True)
-                         .get('user_id') == [self.user_id])
+        if not self.accept_request(flow, path, method):
+            return
+        handlers = {
+            'launch': self.handle_basic_request, 'slot': self.handle_basic_request,
+            'matching': self.handle_basic_request, 'club-empty': self.handle_basic_request,
+            'mall': self.handle_basic_request,
+            'wallet-empty': self.handle_wallet_bonus_request, 'wallet-populated': self.handle_wallet_bonus_request,
+            'daily-bonus': self.handle_wallet_bonus_request, 'invitation': self.handle_invitation_request,
+            'club-skeleton': self.handle_club_skeleton_request, 'pagination': self.handle_pagination_request,
+            'club-error': self.handle_error_rebuy_request, 'hall-error': self.handle_error_rebuy_request,
+            'auto-rebuy': self.handle_error_rebuy_request,
+        }
+        if handler := handlers.get(self.name):
+            await handler(flow, path, method)
+
+    def accept_request(self, flow, path, method):
+        """过滤来源并处理视觉环境的共用保护和固定响应。"""
         if self.visual and (flow.request.host == 'freshchat.com' or flow.request.host.endswith('.freshchat.com')):
             if flow.killable:
                 flow.kill()
-            return
-        if self.visual and self.is_feedback(flow) and method == 'GET':
-            flow.response = http.Response.make(200,
-                b'<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
-                b'<body style="margin:0;background:#f5f5f5"></body></html>',
-                {'Content-Type': 'text/html; charset=utf-8'})
-            return
+            return False
         if not is_staging(flow.request.host) or method == 'OPTIONS':
-            return
+            return False
         if error := self.blocked_write_error(path, method):
             respond(flow, {'ok': False, 'error': error}, 403)
-            return
+            return False
         if self.visual and method == 'GET' and path == '/public/v10/profile/country':
             respond(flow, data('country'))
-            return
+            return False
+        return True
+
+    def own_club_list(self, flow, path, method):
+        """判断是否查询当前测试账号的俱乐部列表。"""
+        return (self.user_id and method == 'GET' and path == '/v10/club'
+                         and parse_qs(urlsplit(flow.request.path).query, keep_blank_values=True)
+                         .get('user_id') == [self.user_id])
+
+    async def handle_basic_request(self, flow, path, method):
+        """处理启动、商城、匹配及空俱乐部场景。"""
         if self.name == 'launch' and path == '/node/v1/status' and method == 'GET':
             await self.wait()
             return
@@ -216,11 +221,14 @@ class ScenarioFixtures:
         if self.name == 'matching' and path in MATCHING_PATHS and method == 'POST':
             self.requests += 1
             result(flow, {})
-        elif self.name == 'club-empty' and own_club_list:
+        elif self.name == 'club-empty' and self.own_club_list(flow, path, method):
             result(flow, {'clubs': []})
         elif self.name == 'mall' and method == 'GET' and re.fullmatch(r'/v\d+/alipay_order/goods', path):
             respond(flow, data('goods'))
-        elif self.name in ('wallet-empty', 'wallet-populated') and self.user_id and method == 'GET' and re.fullmatch(rf'/v11/wallet/{re.escape(self.user_id)}/currency/(coin|diamond)/statement', path):
+
+    async def handle_wallet_bonus_request(self, flow, path, method):
+        """处理钱包和每日签到场景。"""
+        if self.name in ('wallet-empty', 'wallet-populated') and self.user_id and method == 'GET' and re.fullmatch(rf'/v11/wallet/{re.escape(self.user_id)}/currency/(coin|diamond)/statement', path):
             currency = path.split('/')[-2]
             statements = data('wallet-statements')[currency] if self.name == 'wallet-populated' else []
             self.observed.append(f'wallet:{currency}')
@@ -229,7 +237,10 @@ class ScenarioFixtures:
             respond(flow, data('check-in-rule'))
         elif self.name == 'daily-bonus' and method == 'GET' and path == '/v2/check_in/seven_day/current':
             result(flow, [{'check_in_at': datetime.now(timezone.utc).isoformat()}])
-        elif self.name == 'invitation' and method == 'PUT' and path == '/v2/building/rooms' and self.house_id:
+
+    async def handle_invitation_request(self, flow, path, method):
+        """处理邀请场景。"""
+        if self.name == 'invitation' and method == 'PUT' and path == '/v2/building/rooms' and self.house_id:
             try:
                 requested = flow.request.json()
             except ValueError:
@@ -238,8 +249,11 @@ class ScenarioFixtures:
                 rooms = data('invitation')
                 rooms['result'][0].update(building_id=self.house_id, creator_id=self.user_id)
                 respond(flow, rooms)
-        elif self.name == 'club-skeleton':
-            if own_club_list:
+
+    async def handle_club_skeleton_request(self, flow, path, method):
+        """处理俱乐部骨架场景和等待放行。"""
+        if self.name == 'club-skeleton':
+            if self.own_club_list(flow, path, method):
                 result(flow, {'clubs': [{'id': club['id']} for club in clubs()]})
             elif method == 'PUT' and path == '/v10/clubs':
                 try:
@@ -250,7 +264,10 @@ class ScenarioFixtures:
                     self.requests += 1
                     await self.wait()
                     result(flow, clubs())
-        elif self.name == 'pagination' and self.user_id and method == 'GET' and re.fullmatch(rf'/v10/buy_in/auditor/{re.escape(self.user_id)}/applications/(pending|processed)', path):
+
+    async def handle_pagination_request(self, flow, path, method):
+        """处理带入申请分页。"""
+        if self.name == 'pagination' and self.user_id and method == 'GET' and re.fullmatch(rf'/v10/buy_in/auditor/{re.escape(self.user_id)}/applications/(pending|processed)', path):
             cursor = parse_qs(urlsplit(flow.request.path).query).get('next_page', [None])[0]
             if path.endswith('/pending'):
                 result(flow, {'applications': [], 'next_page': None})
@@ -260,7 +277,10 @@ class ScenarioFixtures:
                 self.cursors.append(cursor)
                 result(flow, {'applications': applications(13, 3) if cursor else applications(1, 12),
                               'next_page': None if cursor else 'interaction-page-2'})
-        elif self.name in ('club-error', 'hall-error') and method == 'GET':
+
+    async def handle_error_rebuy_request(self, flow, path, method):
+        """处理错误注入及自动补码场景。"""
+        if self.name in ('club-error', 'hall-error') and method == 'GET':
             target = (path == '/v10/club' and 'user_id' in parse_qs(urlsplit(flow.request.path).query)
                       if self.name == 'club-error' else path == '/public/v1/hall_matching/available.json')
             if target:

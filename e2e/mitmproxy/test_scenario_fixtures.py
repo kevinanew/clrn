@@ -41,18 +41,6 @@ class ScenarioFixtureTests(unittest.IsolatedAsyncioTestCase):
         await self.addon.request(request)
         return request
 
-    async def test_反馈来源必须显式配置且严格匹配协议主机端口(self):
-        """验证反馈来源必须显式配置且严格匹配协议主机端口。"""
-        await self.control({'visual': True}, path='environment')
-        self.assertIsNotNone((await self.request('/', origin='https://feedback.invalid')).response)
-        for origin in ('http://feedback.invalid', 'https://feedback.invalid:444',
-                       'https://child.feedback.invalid', 'https://other.invalid'):
-            request = await self.request('/', origin=origin)
-            self.assertIsNone(request.response, '其他来源必须保留真实上游')
-        with patch.dict('os.environ', {'MITMPROXY_FEEDBACK_ORIGIN': ''}):
-            self.assertIsNone((await self.request('/', origin='https://feedback.invalid')).response)
-        self.assertIsNone((await self.request('/', 'OPTIONS', origin='https://feedback.invalid')).response)
-
     async def test_能量就绪计数只接受所属账号且切换场景重置(self):
         """验证能量就绪计数只接受所属账号且切换场景重置。"""
         path = f'/v2/slot_machine/user/{SELF}/energy'
@@ -130,8 +118,6 @@ class ScenarioFixtureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone((await self.request('/public/v10/profile/country', 'OPTIONS')).response)
         chat = await self.request('/widget', origin='https://wchat.freshchat.com')
         self.assertIsNotNone(chat.error)
-        feedback = await self.request('/', origin='https://feedback.invalid')
-        self.assertIn(b'<!DOCTYPE html>', feedback.response.content)
         with patch.dict('os.environ', {'MITMPROXY_CONTROL_TOKEN': 'test-token'}):
             fresh = ScenarioFixtures()
         self.assertFalse(fresh.visual)

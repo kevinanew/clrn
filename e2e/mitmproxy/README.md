@@ -22,7 +22,6 @@ E2E 和视觉 fixture 分别使用各自子项目的 Playwright 版本，复用�
 | --- | --- | --- |
 | `src/support/networkMocks.ts`：国家码 `GET /public/v10/profile/country` | 手机号表单区号一致 | 保留为视觉环境，`scenario_fixtures.py` + `country.json`；应用自行缓存区号 |
 | 同上：Freshchat 资源断连 | 非客服视觉场景不加载聊天 SDK | 保留为显式视觉环境；真实 Freshchat 交互不启用 |
-| 同上：UserReport 页面 | 仅截反馈导航外壳 | 保留为显式视觉环境的 HTML 空页 |
 | 同上：`/v2/room/disallow-rule/reminder` | 隐藏真实维护错误 | 删除覆盖，真实透传；不再把 401 改成成功 |
 | 同上：`/public/v1/hall_matching/available.json` | 固定可用大厅版本 | 删除正常流程覆盖，真实透传；仅故障用例断连 |
 | 同上：`/public/v1/hall_matching/{texas_holdem,zhajinhua}/halls` | 固定大厅列表 | 删除覆盖及两份无调用的 `visual/fixtures/hall-matching-*.json`，使用真实列表 |
@@ -103,7 +102,6 @@ E2E 和视觉 fixture 分别使用各自子项目的 Playwright 版本，复用�
 
 新增夹具只使用 `laiwan_proxy` 作为私有资料标识，不保存真实连接字面量。启动器复用既有账号工具的入口配置，通过真实的 `POST /public/v13/metadata/servers` 读取本轮节点，再以 `MITMPROXY_API_HOSTS` 传入确切主机列表。读取失败、契约无效或重定向均阻止启动，不补造节点或健康响应；代理没有有效列表时默认透传，也不把子域、相似域名或静态资源当成业务接口。
 
-反馈来源通过 `MITMPROXY_FEEDBACK_ORIGIN` 明确输入；发布包运行时可从本轮包的反馈组件读取 staging 分支，按协议、主机和端口精确匹配。未提供来源时不拦截反馈请求。原有场景、账号、房间、方法和路径限制继续生效，真实登录、服务检查、预检和客服检查保持原有执行边界。
 
 离线单元测试与真实代理集成统一使用 `.invalid` 来源和本机上游，不访问真实服务。代理诊断使用 `laiwan_proxy` 加稳定散列区分节点，保留同一节点的关联能力，不输出真实主机或地址；请求正文与认证头仍不进入记录。
 节点标签格式为 `laiwan_proxy-<主机名 SHA-256 前 12 位>`，TypeScript 与 Python 使用相同主机输入；新标签重复脱敏时保持稳定。请求失败摘要的默认逻辑来源为 `source=laiwan_proxy`，该标签不代表 production 环境或仓库名称。

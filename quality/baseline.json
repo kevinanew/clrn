@@ -1235,16 +1235,6 @@
     {
       "file": "e2e/mitmproxy/scenario_fixtures.py",
       "rule": "C901",
-      "line": 180,
-      "column": 15,
-      "message": "`request` is too complex (32 > 10)",
-      "anchor": "5495d068f027d1ec83e09f501f1be125b14aae8391f9ee0df71ac0fd3835da87",
-      "kind": "migration",
-      "reason": "现有 Python 代理场景分派/回放逻辑；须保留原测试和失败退出语义，逐函数迁移，当前复杂度不得增加。"
-    },
-    {
-      "file": "e2e/mitmproxy/scenario_fixtures.py",
-      "rule": "C901",
       "line": 277,
       "column": 9,
       "message": "`response` is too complex (13 > 10)",
