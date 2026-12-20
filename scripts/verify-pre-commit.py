@@ -57,8 +57,8 @@ class PreCommitAcceptance(unittest.TestCase):
             "-r", "requirements-dev.txt",
         )
         cls.run_command(cls.pre_commit, "install")
-        hook = cls.repository / ".git/hooks/pre-commit"
-        assert_executable_hook(hook)
+        for kind in ("pre-commit", "commit-msg"):
+            assert_executable_hook(cls.repository / ".git/hooks" / kind)
 
     @classmethod
     def run_command(cls, *arguments, check=True):
@@ -197,6 +197,24 @@ class PreCommitAcceptance(unittest.TestCase):
         self.assertEqual(self.run_command("git", "stash", "list").stdout, "")
         committed = self.run_command("git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD")
         self.assertEqual(set(committed.stdout.splitlines()), {name, "README.md"})
+
+    def test_commit_message_rejects_skip_markers(self):
+        """实际 Git commit 拒绝五个标记和两种 trailer，普通中文提交通过。"""
+        messages = (
+            "[skip ci] 标题", "标题\n\n[ci skip] 正文", "[no ci]", "[skip actions]",
+            "[actions skip]", "标题\n\nskip-checks: true", "标题\n\nskip-checks:true",
+        )
+        document = self.repository / "README.md"
+        document.write_text(document.read_text() + "\nHook acceptance.\n")
+        self.run_command("git", "add", "README.md")
+        before = self.snapshot()
+        for message in messages:
+            with self.subTest(message=message):
+                result = self.run_command("git", "commit", "--quiet", "-m", message, check=False)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("提交信息不得包含跳过 CI", result.stdout)
+                self.assertEqual(self.snapshot(), before)
+        self.run_command("git", "commit", "--quiet", "-m", "更新开发文档")
 
     def test_document_only_and_deletion_commits(self):
         """验证仅文档修改与文件删除也触发全仓检查。"""

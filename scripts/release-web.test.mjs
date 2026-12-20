@@ -266,3 +266,20 @@ test('所有发布调用固定记录和检出提交，各套件执行前准备 R
       < workflow.indexOf('node ../scripts/with-release-web-server.mjs'));
   }
 });
+
+test('正常 PR 和 master 文档 push 不按路径免除五组回归', /** 检查触发入口及 master 协调唯一性。 */ async () => {
+  const parent = await readFile(new URL('../.github/workflows/staging-deployment.yml', import.meta.url), 'utf8');
+  assert.match(parent, /\non:\n {2}push:\n {4}branches: \[master\]\n\n/);
+  for (const name of ['e2e', 'functional', 'interactions', 'visual', 'animations']) {
+    const workflow = await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
+    const triggers = workflow.split('  workflow_call:')[0];
+    assert.match(triggers, /\n {2}pull_request:\n/);
+    assert.doesNotMatch(triggers, /paths(?:-ignore)?:/);
+    if (['e2e', 'functional', 'interactions'].includes(name)) {
+      assert.match(triggers, /\n {2}push:\n {4}branches: \['\*\*', '!master'\]\n/);
+    } else {
+      assert.doesNotMatch(triggers, /\n {2}push:/);
+    }
+    assert.equal(parent.split(`uses: ./.github/workflows/${name}.yml`).length - 1, 1);
+  }
+});

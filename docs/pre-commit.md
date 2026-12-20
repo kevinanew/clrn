@@ -1,7 +1,7 @@
 # 提交前检查
 
 本地与 `.github/workflows/account-tools.yml` 复用根目录 `.pre-commit-config.yaml`，
-Python 依赖版本统一记录在 `requirements-dev.txt`。pre-commit 只调度现有 npm 命令，
+Python 依赖版本统一记录在 `requirements-dev.txt`。pre-commit 调度现有 npm 命令并检查提交信息，
 具体规则仍由 ESLint、Ruff、ShellCheck、actionlint、文件行数检查和 TypeScript 配置维护。
 
 ## 首次克隆
@@ -26,8 +26,9 @@ uv pip install --python .venv/bin/python -r requirements-dev.txt
 uv 会在需要时下载指定 Python；首次安装及 lint 工具缓存未命中时需要网络。
 `.venv/` 已忽略，不依赖全局 Python 包，也不需要激活虚拟环境。
 Git hook 使用安装时的虚拟环境路径，普通 `git commit` 仍要求 Node、npm、uv 在 PATH 中。
-移动克隆目录或重建环境后重新执行 `.venv/bin/pre-commit install`。
-Git 不会复制本地 hook，每个新克隆都要安装；CI 无论本地是否安装或跳过 hook 都独立检查。
+已有克隆升级、移动克隆目录或重建环境后重新执行 `.venv/bin/pre-commit install`。
+Git 不会复制本地 hook，每个新克隆都要安装；CI 独立运行既定检查。
+安装命令同时接入 `pre-commit` 与 `commit-msg`。
 
 ## 触发范围与执行方式
 
@@ -35,10 +36,11 @@ Git 不会复制本地 hook，每个新克隆都要安装；CI 无论本地是�
 | --- | --- | --- | --- | --- |
 | `lint` | `npm run lint` | 全部路径，含文档、配置、删除文件和空提交 | 不传入 | 系统环境，全仓一次，串行 |
 | `typecheck` | `npm run typecheck` | 全部路径，含文档、配置、删除文件和空提交 | 不传入 | 系统环境，全仓一次，串行 |
+| `no-skip-ci` | `node scripts/check-commit-message.mjs` | 全部提交信息 | 提交信息文件 | `commit-msg` 阶段 |
 
 `files: ^` 匹配全部路径，`always_run: true` 确保没有匹配文件时也执行。
 `pass_filenames: false` 与 `require_serial: true` 避免按文件批量重复调用全仓检查。
-两个 hook 仅在 `pre-commit` 阶段运行；只检查，不带 `--fix` 或自动格式化参数。
+lint 和 typecheck 仅在 `pre-commit` 阶段运行；只检查，不带 `--fix` 或自动格式化参数。
 lint 包含 JavaScript/TypeScript、Python、Shell、工作流和文件长度；typecheck 同时检查根目录与 `visual/`。
 Python 文件强制不超过 500 物理行（含空行、注释和 docstring），已跟踪及未忽略的新文件均检查。
 可用 `npm run lint:python:lines` 独立执行；扫描范围和失败条件见 [质量门禁](../quality/README.md#python-文件长度111)。
@@ -55,6 +57,23 @@ npm run check
 
 CI 在 push、PR 和手动触发时执行同一份配置，随后验证真实 Git 提交行为并运行 `npm test`。
 浏览器截图、Staging 连接、账号分配、Android 和 iOS 测试继续使用各自工作流，不进入提交 hook。
+
+## 提交信息与 CI 触发
+
+所有普通提交（包括 README、docs、基准与证据）禁止 GitHub 跳过 CI 标记：`[skip ci]`、`[ci skip]`、
+`[no ci]`、`[skip actions]`、`[actions skip]`，以及 `skip-checks: true` 和 `skip-checks:true`。
+本地 `commit-msg` hook 检查完整的提交信息，发现标记即非零退出。该 hook 无法约束绕过 hook 或网页提交；
+GitHub 收到跳过标记时工作流本身可能不启动，合并前必须核对最新 HEAD 的正常 CI。
+
+| 入口 | lint / account-tools | E2E / 功能 / 交互 | 视觉 / 动画 |
+| --- | --- | --- | --- |
+| PR（任意文件） | 运行 | 运行 | 运行 |
+| 非 master 分支 push（任意文件） | 运行 | 运行 | 保留 PR 入口 |
+| master push（代码、文档、部署记录、混合变更） | 运行 | 协调工作流调用一次 | 协调工作流调用一次 |
+| 手动运行单套件 | 保留 | 保留 | 保留 |
+
+`master` push 统一由 `staging-deployment.yml` 校验触发提交的固定 Release 后调用五组套件；每次 push 不会因部署记录与其他文件混合而重复执行同一套件。
+分支 push 和 PR 是不同 GitHub 事件，保留原有分支 push 检查，同时 PR 自身也有检查。
 
 ## 失败与部分暂存
 
@@ -104,7 +123,7 @@ uv pip install --python .venv/bin/python -r requirements-dev.txt
 ```
 
 此脚本对当前已提交的 HEAD 建立临时克隆，重新安装依赖和 Git hook，执行实际提交，
-验证全量检查、不同语言的静态错误、部分暂存的失败与成功、文档及删除文件触发，
+验证全量检查、不同语言的静态错误、部分暂存的失败与成功、文档及删除文件触发、提交信息跳过标记阻断，
 以及工作区、索引和未暂存内容的保留。成功与失败场景都由 PR 的仓库检查运行；
 预期的失败必须确实阻止提交，才能使验收通过。脚本不接触账号、设备或远端测试环境。
 
