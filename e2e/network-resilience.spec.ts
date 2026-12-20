@@ -64,6 +64,24 @@ test.describe('H5 弱网行为', /** 覆盖H5 弱网行为。 */ () => {
     expect((await mitmproxy.status()).interceptedRequests).toBeGreaterThan(0);
   });
 
+  test('邮箱存在查询期间重复点击只发送一次请求', /** 验证邮箱查询挂起期间提交按钮禁用且拒绝重复点击。
+ * @param root0 - 当前页面和隔离代理。 */ async ({ page, mitmproxy }) => {
+    await mitmproxy.inject('email-query-pending');
+    await openHall(page);
+    await openUsernameLogin(page);
+    await page.getByTestId('username-input').fill('formcheck@example.invalid');
+    await page.getByTestId('password-input').fill('formcheck123');
+    const submit = page.locator('#username-or-email-submit-button:visible');
+    await submit.click();
+    await expect.poll(/** 轮询代理的认证请求计数。 */ async () => (await mitmproxy.status()).interceptedRequests).toBe(1);
+    await expect(submit).toHaveAttribute('aria-disabled', 'true');
+    // 以实际坐标点击，避免 Playwright 自身的禁用检测屏蔽应用行为。
+    const bounds = await submit.boundingBox();
+    if (!bounds) throw new Error('登录提交按钮不可见');
+    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    expect((await mitmproxy.status()).interceptedRequests).toBe(1);
+  });
+
   test('俱乐部列表接口失败时展示降级界面并允许重试', /** 验证俱乐部列表接口失败时展示降级界面并允许重试。
  * @param root0 - 当前调用提供的页面、账号或其他夹具。 */ async ({ page, mitmproxy }) => {
     await openHall(page);
