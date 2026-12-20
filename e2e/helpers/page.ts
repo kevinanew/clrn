@@ -4,7 +4,7 @@ import { confirmStagingNotice } from './staging-notice';
 import { installTutorialHandler } from './tutorials';
 
 const RETRYABLE_NAVIGATION_ERRORS =
-  /(?:page\.goto: Timeout \d+ms exceeded|net::ERR_(?:CONNECTION_(?:ABORTED|CLOSED|RESET)|NETWORK_CHANGED|TIMED_OUT)|is interrupted by another navigation to "chrome-error:\/\/chromewebdata\/")/;
+  /(?:page\.goto: Timeout \d+ms exceeded|net::ERR_(?:CONNECTION_(?:ABORTED|CLOSED|RESET)|NETWORK_CHANGED|TIMED_OUT|SSL_PROTOCOL_ERROR)|is interrupted by another navigation to "chrome-error:\/\/chromewebdata\/")/;
 const RETRY_DELAY_MS = 1_000;
 
 /**

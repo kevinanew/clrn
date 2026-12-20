@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expectBuildVersion } from '../../helpers/assertions';
+import { environment } from '../../helpers/environment';
 import { confirmStagingNotice } from '../../helpers/staging-notice';
 import { requestFailure, requestFailureReason } from '../../../scripts/request-failure.cjs';
 import { installTutorialHandler } from '../../helpers/tutorials';
@@ -74,4 +76,23 @@ export async function openLoginForm(page: Page): Promise<void> {
   await (await unique(page, 'username-or-email-sign-in-button')).click();
   await expect(await unique(page, 'username-input')).toBeVisible();
   await expect(await unique(page, 'password-input')).toBeVisible();
+}
+
+/**
+ * 通过私人房游客入口打开 320×568 英文登录方式页。
+ * @param page - 当前用例的隔离页面。
+ * @param context - 当前用例的浏览器上下文。
+ */
+export async function openNarrowSignInChooser(page: Page, context: BrowserContext) {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await prepareContext(context);
+  await context.addInitScript(
+    /** 使用英语加载登录方式页和 Staging 提示。 */ () => localStorage.setItem('app.language.code.key', 'en'),
+  );
+  await openHall(page);
+  if (environment.expectedBuildSha) {
+    await expectBuildVersion(page, environment.stagingUrl);
+  }
+  await (await unique(page, 'personal-house-join')).tap();
+  await expect(await unique(page, 'username-or-email-sign-in-button')).toBeVisible();
 }

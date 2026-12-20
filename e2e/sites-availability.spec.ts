@@ -73,6 +73,39 @@ test('站点导航在退避后重试可恢复的网络错误', /** 验证站点�
   expect(attemptStartedAt[2] - attemptStartedAt[1]).toBeGreaterThanOrEqual(1_900);
 });
 
+test('站点导航瞬态 TLS 协议错误后恢复', /** 验证 TLS 握手失败仍可在有限重试内恢复。 */ async () => {
+  const url = 'https://h5.laiwan.life/';
+  let attempts = 0;
+  const page = {
+    /** 模拟第一次 TLS 握手失败，随后收到成功响应。 */
+    goto: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error(`page.goto: net::ERR_SSL_PROTOCOL_ERROR at ${url}`);
+      return { /** 模拟正常 HTTP 响应。 */ ok: () => true } as Response;
+    },
+  } as unknown as Page;
+
+  const response = await gotoDeployedSite(page, url);
+  expect(response?.ok()).toBeTruthy();
+  expect(attempts).toBe(2);
+});
+
+test('站点导航持续 TLS 协议错误时仍失败', /** 验证持续 TLS 握手失败最终传播原始错误。 */ async () => {
+  const url = 'https://h5.laiwan.life/';
+  const error = new Error(`page.goto: net::ERR_SSL_PROTOCOL_ERROR at ${url}`);
+  let attempts = 0;
+  const page = {
+    /** 模拟每次 TLS 握手均失败。 */
+    goto: async () => {
+      attempts += 1;
+      throw error;
+    },
+  } as unknown as Page;
+
+  await expect(gotoDeployedSite(page, url)).rejects.toThrow(error);
+  expect(attempts).toBe(3);
+});
+
 test('站点导航自身超时时重试三次后终止', /** 验证站点导航自身超时时重试三次后终止。
  * @param root0 - 当前调用提供的页面、账号或其他夹具。 */ async ({ page }) => {
   const navigationAttemptTimeoutMs = 100;
