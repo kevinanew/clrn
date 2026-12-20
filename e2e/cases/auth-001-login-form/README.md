@@ -2,7 +2,7 @@
 
 ## 目的与前置条件
 
-P1；线上 staging；桌面及手机；游客，不提交登录请求。常规表单使用简体中文，320×568 移动视口使用英文复测 Staging 提示布局。
+P1；线上 staging；桌面及手机；游客，不提交登录请求。常规表单使用简体中文，320×568 移动视口使用英文复测 Staging 提示布局，并切换全部七种语言验证登录按钮文案。
 
 ## 步骤与预期
 
@@ -13,6 +13,7 @@ P1；线上 staging；桌面及手机；游客，不提交登录请求。常规�
 | 查看找回密码入口 | 入口可见 |
 | 320×568 移动视口从大厅点「加入私人房」，停在登录方式页 | Staging 提示及正式版链接不遮挡「Forgot password」 |
 | 320×568 移动视口从大厅点「加入私人房」，进入用户名／邮箱登录 | Staging 提示及正式版链接不遮挡密码框、自动登录说明和找回密码入口 |
+| 320×568 移动视口进入登录方式页，依次切换日语、英语、简体中文、繁体中文、西班牙语、葡萄牙语、印地语 | 用户名／邮箱登录按钮文字完整位于边框内，每行文字左右至少 8 CSS px 内边距 |
 
 窄屏用例已由默认功能测试收集。单独复测可在 `e2e/` 运行：
 
@@ -38,3 +39,7 @@ npm run test:functional:existing -- auth-001-login-form --project mobile --grep 
 - [kevinanew/clrn#171](https://github.com/kevinanew/clrn/pull/171)
 - [kevinanew/laiwan_react_native#7371](https://github.com/kevinanew/laiwan_react_native/issues/7371)
 - [kevinanew/clrn#174](https://github.com/kevinanew/clrn/pull/174)
+
+- [kevinanew/laiwan_react_native#7423](https://github.com/kevinanew/laiwan_react_native/issues/7423)
+- [kevinanew/laiwan_react_native#7424](https://github.com/kevinanew/laiwan_react_native/pull/7424)
+- [kevinanew/clrn#193](https://github.com/kevinanew/clrn/pull/193)
