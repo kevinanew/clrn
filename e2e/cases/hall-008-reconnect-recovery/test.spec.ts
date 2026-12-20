@@ -39,7 +39,7 @@ async function readUnfinishedRoom(page: Page): Promise<Array<string | null>> {
    * @param keys - 待读取的两个本地键。 */ keys => [localStorage.getItem(keys.room), localStorage.getItem(keys.type)], storageKeys);
 }
 
-test('HALL-006：恢复失败保留牌局记录，再次恢复显示重连提示', /** 验证临时查询失败、恢复成功与关闭房间。
+test('HALL-008：恢复失败保留牌局记录，再次恢复显示重连提示', /** 验证临时查询失败、恢复成功与关闭房间。
  * @param root0 - 当前页面与独立只读登录账号。 */ async ({ page, signedInAccount, reconnectProxy }) => {
   test.setTimeout(180_000);
   expect(signedInAccount.userId).toBeTruthy();
