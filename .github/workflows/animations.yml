@@ -4,44 +4,6 @@ name: H5 动画视觉回归
 # 使用 100 个 Web 专用账号的新凭据，保留账号并发锁并兼容旧分支继续运行。
 on:
   pull_request:
-    paths:
-      - '.github/actions/web-diagnostics/**'
-      - 'scripts/ci-web-diagnostics.mjs'
-      - 'scripts/*release*'
-      - 'scripts/extract-web-package.py'
-      - '.github/actions/prepare-release-web/**'
-      - 'visual/**'
-      - 'e2e/mitmproxy/**'
-      - 'e2e/helpers/*diagnostic*'
-      - 'e2e/helpers/*proxy*.ts'
-      - 'scripts/connection-diagnostic-summary.mjs'
-      - 'scripts/*accounts*'
-      - 'scripts/configure-ci-account.mjs'
-      - 'scripts/staging-deployment.mjs'
-      - 'e2e/helpers/staging-notice.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/animations.yml'
-  push:
-    branches: [master]
-    paths:
-      - '.github/actions/web-diagnostics/**'
-      - 'scripts/ci-web-diagnostics.mjs'
-      - 'scripts/*release*'
-      - 'scripts/extract-web-package.py'
-      - '.github/actions/prepare-release-web/**'
-      - 'visual/**'
-      - 'e2e/mitmproxy/**'
-      - 'e2e/helpers/*diagnostic*'
-      - 'e2e/helpers/*proxy*.ts'
-      - 'scripts/connection-diagnostic-summary.mjs'
-      - 'scripts/*accounts*'
-      - 'scripts/configure-ci-account.mjs'
-      - 'scripts/staging-deployment.mjs'
-      - 'e2e/helpers/staging-notice.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/animations.yml'
   workflow_call:
     inputs:
       release_record:

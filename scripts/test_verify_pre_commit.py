@@ -52,7 +52,10 @@ class VerifyPreCommitTests(unittest.TestCase):
                     acceptance.setUpClass()
                     clone.assert_called_once()
                     self.assertEqual(clone.call_args.kwargs["env"], acceptance.environment)
-                    namespace["assert_executable_hook"].assert_called_once_with(acceptance.repository / ".git/hooks/pre-commit")
+                    namespace["assert_executable_hook"].assert_has_calls([
+                        call(acceptance.repository / ".git/hooks/pre-commit"),
+                        call(acceptance.repository / ".git/hooks/commit-msg"),
+                    ])
         self.assertIn(call("npm", "ci"), command.call_args_list)
         self.assertIn(call("uv", "venv", "--python", "3.12.12", ".venv"), command.call_args_list)
         self.assertIn(call("uv", "pip", "install", "--python", acceptance.python, "-r", "requirements-dev.txt"), command.call_args_list)
@@ -91,7 +94,8 @@ class VerifyPreCommitTests(unittest.TestCase):
     def test_acceptance_cases_still_collect(self):
         """只收集真实 hook 场景，确认本次没有删减业务断言用例。"""
         self.assertEqual(unittest.defaultTestLoader.getTestCaseNames(VERIFY["PreCommitAcceptance"]), [
-            "test_all_files", "test_document_only_and_deletion_commits",
+            "test_all_files", "test_commit_message_rejects_skip_markers",
+            "test_document_only_and_deletion_commits",
             "test_lint_errors_block_commits", "test_partial_staging_failure_then_success",
             "test_python_500_lines_commit",
         ])

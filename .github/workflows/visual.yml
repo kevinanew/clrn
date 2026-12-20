@@ -4,11 +4,6 @@ name: H5 画面回归测试
 # 使用 100 个 Web 专用账号的新凭据，保留账号并发锁并兼容旧分支继续运行。
 on:
   pull_request:
-    paths: ['.github/actions/web-diagnostics/**', 'scripts/ci-web-diagnostics.mjs', 'scripts/*release*', 'scripts/extract-web-package.py', '.github/actions/prepare-release-web/**', 'visual/**', 'e2e/helpers/staging-notice.ts', 'e2e/helpers/*proxy*.ts', 'e2e/helpers/*diagnostic*', 'scripts/connection-diagnostic-summary.mjs', 'e2e/mitmproxy/**', 'scripts/*ci*', 'scripts/prepare-test-account*', '.github/workflows/visual.yml']
-  push:
-    branches: [master]
-    # 单独的部署记录由 staging-deployment.yml 调用本工作流，避免重复运行全量画面。
-    paths-ignore: ['deployments/staging.json']
   workflow_call:
     inputs:
       release_record:

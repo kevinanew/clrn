@@ -1,6 +1,6 @@
 # 来玩 H5 E2E
 
-Release 构建及正式站可用性的 Playwright 端到端测试位于 [e2e/](e2e/README.md)，弱网故障由 mitmproxy 注入。GitHub Actions 在 E2E 代码或工作流 push 变更和手动触发时运行完整测试，结果见仓库的 Actions 页面。
+Release 构建及正式站可用性的 Playwright 端到端测试位于 [e2e/](e2e/README.md)，弱网故障由 mitmproxy 注入。GitHub Actions 在正常 PR、master push 和手动触发时运行完整测试，结果见仓库的 Actions 页面。
 
 ## 应用部署联动
 
@@ -11,8 +11,9 @@ Release 构建及正式站可用性的 Playwright 端到端测试位于 [e2e/](e
 和 `artifact`（Release 标签、地址、包名、大小、SHA-256）。文件由发布流水线创建。
 `.github/workflows/staging-deployment.yml` 先核对 Release 附件摘要，再调用五组工作流：
 站点与弱网、现有账号功能、交互与 Freshchat、三语言全量视觉、动画。
-创建账号、俱乐部和牌局的手动范围保持原入口；三语言全量视觉也在每次视觉相关 PR
-和 `master` 代码合入后运行。单独的部署记录由上述部署流程检查一次，不再安排每日画面定时任务。
+创建账号、俱乐部和牌局的手动范围保持原入口。每次 `master` push，无论代码、文档、部署记录或混合变更，
+均由上述入口协调五组回归一次；正常 PR 也运行五组回归。非 master 分支 push 保留端到端、功能和交互回归。
+触发矩阵与提交信息规则见 [提交前检查](docs/pre-commit.md)。
 
 每轮先从触发提交的 `deployments/staging.json` 固定 Release 标签、完整应用提交、附件大小和 SHA-256，
 再把完整记录传给五组测试。每个任务下载该 Release 的 `web-staging.tar.gz` 和 `build-info.json`，
@@ -127,6 +128,7 @@ uv pip install --python .venv/bin/python -r requirements-dev.txt
 ```
 
 提交时检查全部源码、工作流、文件长度，以及根目录和 `visual/` 两份 TypeScript 配置。
+安装同时接入 `commit-msg` hook，禁止通过提交信息跳过 CI。已有克隆也须重新运行安装命令。
 根目录采用 ESNext，视觉子项目采用 CommonJS，必须同时通过，不能只检查其中一份。
 hook 只检查，不自动修改文件；失败后修复、重新暂存并重试提交。每个新克隆都要安装 hook。
 CI 使用相同版本的 `pre-commit` 独立执行全部检查，再运行本机单元测试；
