@@ -14,7 +14,10 @@ FAULT_PATHS = {
     "login-failure": "/public/v10/user/login/username/password",
     "club-failure": "/v10/club",
 }
-SCENARIOS = (None, *FAULT_PATHS, "visual-stable", "club-search-result", "email-query-pending")
+RECONNECT_ROOM_ID = "reconnect-local-fixture-7452"
+RECONNECT_PATH = f"/v1/room/{RECONNECT_ROOM_ID}"
+RECONNECT_SCENARIOS = {"room-reconnect-failure", "room-reconnect-opening", "room-reconnect-closed"}
+SCENARIOS = (None, *FAULT_PATHS, "visual-stable", "club-search-result", "email-query-pending", *RECONNECT_SCENARIOS)
 CLUB_SEARCH_KEYWORD = "VisualClubSearch"
 CLUB_SEARCH_ID = "12f2cb6e-9045-4910-b58a-7d3903f56a39"
 CLUB_SEARCH_RESULT = {
@@ -41,6 +44,20 @@ def json_response(flow, payload, status=200):
             "Vary": "Origin",
         },
     )
+
+
+def reconnect_room_response(scenario):
+    """生成固定假房间的开放或关闭查询响应，绝不访问上游房间。"""
+    return {"ok": True, "result": {
+        "room_id": RECONNECT_ROOM_ID,
+        "room_status": "closed" if scenario == "room-reconnect-closed" else "opening",
+        "room_name": "恢复测试房间", "is_official": False,
+        "created_at": "2026-01-01T00:00:00Z", "timing_at": "2026-01-01T00:00:00Z",
+        "remaining_seconds": 120, "booking_seconds": 120,
+        "options": {"game_type": "texas_holdem", "game_version": {
+            "type": "texas_holdem", "engineType": "react_native", "buildNumber": 1,
+        }},
+    }}
 
 
 class NetworkFaults:
@@ -129,6 +146,29 @@ class NetworkFaults:
         flow.response = json_response(flow, {"ok": True, "result": [CLUB_SEARCH_RESULT]})
         return True
 
+    def mock_reconnect_room(self, flow, url):
+        """只处理已明确选择的假房间场景，隔离该房间的所有实际请求。"""
+        if self.scenario not in RECONNECT_SCENARIOS or url.path != RECONNECT_PATH:
+            return False
+        if flow.request.method == "OPTIONS":
+            flow.response = http.Response.make(204, b"", {
+                "Access-Control-Allow-Origin": flow.request.headers.get("Origin", "*"),
+                "Access-Control-Allow-Methods": "GET, OPTIONS",
+                "Access-Control-Allow-Headers": flow.request.headers.get("Access-Control-Request-Headers", "*"),
+                "Access-Control-Allow-Credentials": "true",
+            })
+            return True
+        if flow.request.method != "GET":
+            flow.response = http.Response.make(405, b"Read-only fixture")
+            return True
+        self.intercepted_requests += 1
+        if self.scenario == "room-reconnect-failure":
+            if flow.killable:
+                flow.kill()
+        else:
+            flow.response = json_response(flow, reconnect_room_response(self.scenario))
+        return True
+
     async def isolate_email_authentication(self, flow, url):
         """挂起邮箱存在检查并隔离本例所有认证请求，避免发送真实注册或登录。"""
         if self.scenario != "email-query-pending" or not url.path.startswith("/public/v10/user/"):
@@ -152,7 +192,7 @@ class NetworkFaults:
         # 故障注入放行 CORS 预检和非 staging 流量。
         if not is_staging_api(flow.request.host):
             return
-        if self.mock_club_search_result(flow, url):
+        if self.mock_reconnect_room(flow, url) or self.mock_club_search_result(flow, url):
             return
         if flow.request.method == "OPTIONS":
             return

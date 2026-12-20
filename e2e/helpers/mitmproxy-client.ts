@@ -1,7 +1,8 @@
 import { request } from 'node:http';
 
 const CONTROL_HOST = 'test-mitmproxy.invalid';
-export type InjectableScenario = 'hall-timeout' | 'login-failure' | 'club-failure' | 'club-search-result' | 'email-query-pending';
+export type InjectableScenario = 'hall-timeout' | 'login-failure' | 'club-failure' | 'club-search-result' | 'email-query-pending'
+  | 'room-reconnect-failure' | 'room-reconnect-opening' | 'room-reconnect-closed';
 type ProxyScenario = InjectableScenario | 'visual-stable';
 export type ProxyStatus = {
   scenario: ProxyScenario | null;
