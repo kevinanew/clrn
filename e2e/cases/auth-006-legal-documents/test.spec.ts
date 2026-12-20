@@ -1,5 +1,6 @@
 import { expect, test } from '../../helpers/diagnostic-test';
 import { openHall, prepareContext, unique } from '../_shared/page';
+import './short-screen.scenario';
 
 for (const document of ['user-agreement', 'user-privacy']) {
   test(`AUTH-006：${document} 显示可阅读正文并返回登录`, /** 验证AUTH-006：$\{document\} 显示可阅读正文并返回登录。
