@@ -75,6 +75,20 @@ GitHub 收到跳过标记时工作流本身可能不启动，合并前必须核�
 `master` push 统一由 `staging-deployment.yml` 校验触发提交的固定 Release 后调用五组套件；每次 push 不会因部署记录与其他文件混合而重复执行同一套件。
 分支 push 和 PR 是不同 GitHub 事件，保留原有分支 push 检查，同时 PR 自身也有检查。
 
+### 核对最新提交的 Actions 运行
+
+在 PR 中新增提交后，可用以下命令核对当前 PR 的完整 HEAD 及实际触发的工作流；将 `123` 换为真实 PR 编号：
+
+```sh
+head=$(gh pr view 123 --json headRefOid --jq .headRefOid)
+gh run list --commit "$head" --limit 30 --json event,name,status,conclusion,url
+```
+
+PR 应有五组 H5 回归和两组基础检查，非 master 分支 push 的独立运行也会出现在结果中。
+合并后对 master 提交执行同样查询，默认应有两组基础检查及 `H5 Release 构建验证` 协调工作流。
+五组 H5 回归属于该协调运行，打开其运行链接检查实际套件结果、固定 Release 和应用 SHA。
+若仍在排队、部分失败或缺少应有运行，持续等待或处理失败，旧 HEAD 的成功结果不能作为新 HEAD 的验收依据。
+
 ## 失败与部分暂存
 
 静态错误会原样输出检查器诊断，hook 和 `git commit` 均非零退出，提交不会生成。

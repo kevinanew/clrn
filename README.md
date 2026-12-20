@@ -13,7 +13,7 @@ Release 构建及正式站可用性的 Playwright 端到端测试位于 [e2e/](e
 站点与弱网、现有账号功能、交互与 Freshchat、三语言全量视觉、动画。
 创建账号、俱乐部和牌局的手动范围保持原入口。每次 `master` push，无论代码、文档、部署记录或混合变更，
 均由上述入口协调五组回归一次；正常 PR 也运行五组回归。非 master 分支 push 保留端到端、功能和交互回归。
-触发矩阵与提交信息规则见 [提交前检查](docs/pre-commit.md)。
+触发矩阵、提交信息规则与最新 SHA 的 Actions 核对命令见 [提交前检查](docs/pre-commit.md)。
 
 每轮先从触发提交的 `deployments/staging.json` 固定 Release 标签、完整应用提交、附件大小和 SHA-256，
 再把完整记录传给五组测试。每个任务下载该 Release 的 `web-staging.tar.gz` 和 `build-info.json`，
