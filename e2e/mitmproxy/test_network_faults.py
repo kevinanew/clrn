@@ -138,6 +138,28 @@ class NetworkFaultTests(unittest.IsolatedAsyncioTestCase):
         await self.addon.request(preflight)
         self.assertIsNone(preflight.response)
 
+    async def test_邮箱查询延迟且所有认证写请求均被隔离(self):
+        """确保邮箱查询保持等待，真实登录及注册请求不会被代理转发。"""
+        await self.configure("email-query-pending")
+        hostname = "https://node-0.service.invalid"
+        query_path = "/public/v10/user/email/is_existed"
+        with patch("network_faults.asyncio.sleep", new_callable=AsyncMock) as delay:
+            query = flow(hostname + query_path, "POST")
+            await self.addon.request(query)
+            self.assertIsNotNone(query.error)
+            delay.assert_awaited_once_with(12)
+        for path in ("/public/v10/user/login/email/password", "/public/v10/user/signup/email/password"):
+            authentication = flow(hostname + path, "POST")
+            await self.addon.request(authentication)
+            self.assertIsNotNone(authentication.error)
+        self.assertEqual(self.addon.intercepted_requests, 3)
+        for url, method in ((hostname + query_path, "OPTIONS"), (hostname + "/health", "GET"),
+                            ("https://node-6.service.invalid" + query_path, "POST")):
+            unrelated = flow(url, method)
+            await self.addon.request(unrelated)
+            self.assertIsNone(unrelated.error)
+        self.assertEqual(self.addon.intercepted_requests, 3)
+
     async def test_俱乐部搜索只返回指定的固定俱乐部(self):
         """验证俱乐部搜索只返回指定的固定俱乐部。"""
         await self.configure("club-search-result")

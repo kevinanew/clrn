@@ -14,7 +14,7 @@ FAULT_PATHS = {
     "login-failure": "/public/v10/user/login/username/password",
     "club-failure": "/v10/club",
 }
-SCENARIOS = (None, *FAULT_PATHS, "visual-stable", "club-search-result")
+SCENARIOS = (None, *FAULT_PATHS, "visual-stable", "club-search-result", "email-query-pending")
 CLUB_SEARCH_KEYWORD = "VisualClubSearch"
 CLUB_SEARCH_ID = "12f2cb6e-9045-4910-b58a-7d3903f56a39"
 CLUB_SEARCH_RESULT = {
@@ -129,6 +129,17 @@ class NetworkFaults:
         flow.response = json_response(flow, {"ok": True, "result": [CLUB_SEARCH_RESULT]})
         return True
 
+    async def isolate_email_authentication(self, flow, url):
+        """挂起邮箱存在检查并隔离本例所有认证请求，避免发送真实注册或登录。"""
+        if self.scenario != "email-query-pending" or not url.path.startswith("/public/v10/user/"):
+            return False
+        self.intercepted_requests += 1
+        if url.path == "/public/v10/user/email/is_existed":
+            await asyncio.sleep(12)
+        if flow.killable:
+            flow.kill()
+        return True
+
     async def request(self, flow: http.HTTPFlow):
         """路由代理控制与业务请求，仅对当前匹配场景执行故障注入。"""
         if flow.response:
@@ -145,7 +156,8 @@ class NetworkFaults:
             return
         if flow.request.method == "OPTIONS":
             return
-        if self.mock_existing_username(flow, url.path) or not self.matches_fault(url):
+        if (await self.isolate_email_authentication(flow, url) or
+                self.mock_existing_username(flow, url.path) or not self.matches_fault(url)):
             return
         self.intercepted_requests += 1
         if self.scenario == "hall-timeout" and self.intercepted_requests == 1:
