@@ -208,3 +208,23 @@ test('房间准备失败不启动测试命令，并释放账号锁', /** 验证�
   assert.ok(!result.stdout.includes('SHOULD_NOT_START'));
   assert.deepEqual(await readdir(join(directory, 'locks')), []);
 });
+
+
+test('账号准备期间取消时释放锁且不启动测试命令', { timeout: 10000 }, /** 验证网络准备中的取消不会遗留账号锁。
+ * @param t - 当前测试生命周期。 */ async t => {
+  const { directory, pool } = await fixture(t, ['parallel01']);
+  await writeFile(join(directory, 'delay-login'), '');
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+    const run = launch(t, pool, [process.execPath, '-e', 'console.log("SHOULD_NOT_START")']);
+    const [output] = await once(run.child.stdout, 'data');
+    assert.match(output.toString(), /ACCOUNT_PREPARATION_STARTED/);
+    run.child.kill(signal);
+    const result = await run.finished;
+    assert.deepEqual(await readdir(join(directory, 'locks')), []);
+    assert.equal(result.code, code);
+    assert.ok(!result.stdout.includes('SHOULD_NOT_START'));
+  }
+  await rm(join(directory, 'delay-login'));
+  const next = await launch(t, pool, [process.execPath, '-e', 'process.exit(0)']).finished;
+  assert.equal(next.code, 0);
+});

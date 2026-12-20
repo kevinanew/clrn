@@ -10,6 +10,7 @@
  */
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ciAccounts } from './ci-accounts.mjs';
@@ -23,6 +24,35 @@ if (!args.length) {
   console.error('用法：node scripts/with-test-account.mjs -- <测试命令及参数>');
   process.exit(1);
 }
+
+const grouped = process.platform !== 'win32';
+const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+let child;
+let cancellationCode;
+
+/**
+ * 记录取消请求；测试已启动时转发信号，准备阶段则等待当前操作结束再释放锁。
+ * @param signal - 当前进程收到的结束信号。
+ */
+function cancel(signal) {
+  cancellationCode ??= 128 + constants.signals[signal];
+  if (!child) return;
+  try {
+    // npm/pnpm 会再启动测试进程，转发到进程组，避免退出后仍继续使用账号。
+    if (grouped && child.pid) process.kill(-child.pid, signal);
+    else child.kill(signal);
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+}
+
+/** 在开始下一项准备操作或启动测试前检查取消状态。 */
+function checkCancellation() {
+  if (cancellationCode !== undefined) throw new Error('本轮测试已取消');
+}
+
+// 在任何异步占用操作之前开始处理信号，直到锁清理完成。
+for (const signal of signals) process.on(signal, cancel);
 
 /**
  * 读取账号池、独占空闲账号，并在用户当前目录执行测试命令。
@@ -80,6 +110,7 @@ async function run() {
   let selected;
   let lock;
   for (const account of accounts) {
+    checkCancellation();
     const candidate = join(locks, account.username.toLowerCase());
     try {
       await mkdir(candidate, { mode: 0o700 });
@@ -98,8 +129,13 @@ async function run() {
   try {
     // owner.json 只记录进程号和工作目录，方便排查残留锁，不保存密码。
     await writeFile(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, cwd: process.cwd() }), { mode: 0o600 });
-    const session = await prepareTestAccountCoins(selected, await readTestingApiToken());
+    checkCancellation();
+    const token = await readTestingApiToken();
+    checkCancellation();
+    const session = await prepareTestAccountCoins(selected, token);
+    checkCancellation();
     await prepareTestAccountRooms(session);
+    checkCancellation();
     console.error('已核对本轮账号金币余额为 10000');
     // 4. 三种测试都通过环境变量读取账号；只修改子进程的配置。
     const env = {
@@ -112,39 +148,19 @@ async function run() {
     delete env.E2E_CREATION_STORAGE_STATE_FILE;
     console.error(`本轮使用独立 staging 测试账号：${selected.username}`);
     // 5. 直接执行参数而非拼接 shell 字符串，保留参数边界和调用者的工作目录。
-    const grouped = process.platform !== 'win32';
-    const child = spawn(args[0], args.slice(1), { env, stdio: 'inherit', detached: grouped });
-    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-    const handlers = signals.map(/** 为各退出信号安装转发处理器，并返回处理器供结束时移除。
- * @param signal - 当前转发的进程终止信号。 */ signal => {
-      /** 将退出信号转发给测试命令及其后代进程，避免任务结束后仍使用账号。 */
-      const handler = () => {
-        try {
-          // npm/pnpm 会再启动测试进程，转发到进程组，避免退出后仍继续使用账号。
-          if (grouped && child.pid) process.kill(-child.pid, signal);
-          else child.kill(signal);
-        } catch (error) {
-          if (error.code !== 'ESRCH') throw error;
-        }
-      };
-      process.on(signal, handler);
-      return handler;
-    });
-    try {
-      // 使用测试命令的退出码，让调用者和 CI 能识别真正的测试失败。
-      process.exitCode = await new Promise(/** 等待测试命令退出，将启动失败与信号终止转换为明确结果。
+    child = spawn(args[0], args.slice(1), { env, stdio: 'inherit', detached: grouped });
+    // 使用测试命令的退出码，让调用者和 CI 能识别真正的测试失败。
+    process.exitCode = await new Promise(/** 等待测试命令退出，将启动失败与信号终止转换为明确结果。
  * @param resolve - 完成当前异步等待的通知。
  * @param reject - 传播当前异步失败的通知。 */ (resolve, reject) => {
-        child.once('error', /** 子进程无法启动时拒绝运行等待并提供安全错误。 */ () => reject(new Error('测试命令启动失败')));
-        child.once('exit', /** 将子进程退出状态或终止信号转换为调用方退出码。
+      child.once('error', /** 子进程无法启动时拒绝运行等待并提供安全错误。 */ () => reject(new Error('测试命令启动失败')));
+      child.once('exit', /** 将子进程退出状态或终止信号转换为调用方退出码。
  * @param code - 当前操作使用的 code。
- * @param signal - 当前转发的进程终止信号。 */ (code, signal) => resolve(code ?? (signal === 'SIGINT' ? 130 : 143)));
+ * @param signal - 当前转发的进程终止信号。 */ (code, signal) => {
+        child = undefined;
+        resolve(code ?? (128 + constants.signals[signal]));
       });
-    } finally {
-      signals.forEach(/** 移除本轮安装的信号转发监听器。
- * @param signal - 当前转发的进程终止信号。
- * @param index - 当前条目在集合中的位置。 */ (signal, index) => process.removeListener(signal, handlers[index]));
-    }
+    });
   } finally {
     // 6. 只有我们取得的锁会被删除，不会清理其他任务的占用记录。
     await rm(lock, { recursive: true, force: true });
@@ -155,4 +171,7 @@ run().catch(/** 输出账号运行器的安全失败信息并设置失败退出�
  * @param error - 当前操作抛出的错误。 */ error => {
   console.error(error.message);
   process.exitCode = 1;
+}).finally(/** 锁清理完成后移除信号监听，并保留取消退出码。 */ () => {
+  for (const signal of signals) process.removeListener(signal, cancel);
+  if (cancellationCode !== undefined) process.exitCode = cancellationCode;
 });
