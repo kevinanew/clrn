@@ -43,28 +43,38 @@ export async function runWithReleaseWebServer(command, environment = process.env
   console.log('Release 静态服务已启动：source=release-static');
   let child;
   let terminationTimer;
+  const cancellation = new AbortController();
   /**
    * 将取消信号传递给整个测试进程组，避免留下浏览器和登录态采集进程。
    * @param signal - 父进程收到的结束信号。
    */
   function terminate(signal) {
     if (!child?.pid) return;
-    record({ event: 'release.command-signal', observedAt: Date.now(), source: 'release-static', signal });
     try { process.kill(-child.pid, signal); } catch { /* 子进程可能已结束。 */ }
     terminationTimer ||= setTimeout(/** 强制结束未响应取消的子进程。 */ () => {
       try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 子进程可能已结束。 */ }
     }, 5000);
   }
-  const interrupt = /** 转发中断信号。 */ () => terminate('SIGINT');
-  const shutdown = /** 转发终止信号。 */ () => terminate('SIGTERM');
-  process.once('SIGINT', interrupt);
-  process.once('SIGTERM', shutdown);
+  /**
+   * 在就绪探测和测试子进程运行期间均保留取消状态。
+   * @param signal - 父进程收到的结束信号。
+   */
+  function cancel(signal) {
+    record({ event: 'release.command-signal', observedAt: Date.now(), source: 'release-static', signal });
+    cancellation.abort();
+    terminate(signal);
+  }
+  const interrupt = /** 转发中断信号。 */ () => cancel('SIGINT');
+  const shutdown = /** 转发终止信号。 */ () => cancel('SIGTERM');
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', shutdown);
   try {
-    const response = await fetch(baseUrl, { signal: AbortSignal.timeout(5000) })
+    const response = await fetch(baseUrl, { signal: AbortSignal.any([cancellation.signal, AbortSignal.timeout(5000)]) })
       .catch(/** 将发布资源就绪探测失败转换为安全的请求诊断。
  * @param error - 当前操作抛出的错误。 */ error => { throw requestFailure('release-readiness', requestFailureReason(error)); });
     if (!response.ok) throw requestFailure('release-readiness', 'http-error', response.status);
     await response.body.cancel().catch(/** 将就绪响应取消失败转换为带实际状态的正文读取诊断。 */ () => { throw requestFailure('release-readiness', 'body-read-failed', response.status); });
+    cancellation.signal.throwIfAborted();
     record({ event: 'release.command-start', observedAt: Date.now(), source: 'release-static' });
     child = spawn(command[0], command.slice(1), { stdio: 'inherit', detached: true,
       env: { ...environment, CLRN_DIAGNOSTIC_SESSION: persistentDirectory,
@@ -83,7 +93,7 @@ export async function runWithReleaseWebServer(command, environment = process.env
        * @param signal - 退出信号。
        */ (code, signal) => {
         record({ event: 'release.command-end', observedAt: Date.now(), source: 'release-static', code, signal });
-        resolve(code ?? 1);
+        resolve(cancellation.signal.aborted ? 1 : (code ?? 1));
       });
     });
   } catch (error) {

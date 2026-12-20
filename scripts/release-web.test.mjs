@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -214,6 +215,7 @@ test('完整测试命令继承同一入口，失败退出码和取消均会关�
       { env: environment, cwd: path.dirname(prepared.webRoot) }), { code: 17 });
     const outputFile = path.join(path.dirname(prepared.webRoot), 'child-ready');
     const child = spawn(process.execPath, [wrapper, process.execPath, '-e', `
+      process.on('SIGTERM', () => process.exit(0));
       require('node:fs').writeFileSync(process.argv[1], process.env.VISUAL_BASE_URL);
       setInterval(() => {}, 1000);`, outputFile], { env: environment, cwd: path.dirname(prepared.webRoot), stdio: 'ignore' });
     const completion = new Promise(/** 等待被测子进程退出，检查退出后的资源清理。
@@ -248,6 +250,40 @@ test('完整测试命令继承同一入口，失败退出码和取消均会关�
     assert.ok(outputs.some(/** 取消信号保留，不能误报为成功。
      * @param output - 已脱敏日志。
      */ output => output.includes('"signal":"SIGTERM"')));
+  });
+});
+
+test('Release 就绪探测期间取消不会启动测试命令或误报成功', /** 验证就绪请求尚未结束时收到取消信号的进程行为。 */ async () => {
+  await withRelease(releaseFixture(), /** 使用真实发布包和延迟本地 HTTP 探测验证取消。
+   * @param options - 当前操作使用的 options。
+   */ async options => {
+    const prepared = await prepareReleaseWeb(options);
+    const directory = path.dirname(prepared.webRoot);
+    const outputFile = path.join(directory, 'unexpected-command-start');
+    const environment = { ...process.env, CLRN_RELEASE_WEB_ROOT: prepared.webRoot,
+      CLRN_DIAGNOSTICS_DIR: path.join(directory, 'diagnostics'), CLRN_EXPECTED_APPLICATION_COMMIT: prepared.commit };
+    const delayedReadiness = `
+      import { setTimeout } from 'node:timers/promises';
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async (address, options) => {
+        process.send(address);
+        process.disconnect();
+        await setTimeout(1000);
+        return originalFetch(address, options);
+      };`;
+    const preload = `data:text/javascript,${encodeURIComponent(delayedReadiness)}`;
+    const child = spawn(process.execPath, ['--import', preload, wrapper, process.execPath, '-e', `
+      require('node:fs').writeFileSync(process.argv[1], 'started');`, outputFile],
+    { env: environment, cwd: directory, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+    const completion = once(child, 'exit');
+    try {
+      const [address] = await once(child, 'message', { signal: AbortSignal.timeout(5000) });
+      assert.equal(child.kill('SIGTERM'), true);
+      const [code] = await completion;
+      const started = await readFile(outputFile, 'utf8').catch(/** 取消成功时，测试命令不会写入标记。 */ () => undefined);
+      await assert.rejects(fetch(address));
+      assert.deepEqual({ success: code === 0, started }, { success: false, started: undefined });
+    } finally { child.kill('SIGKILL'); }
   });
 });
 
