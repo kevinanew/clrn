@@ -182,8 +182,13 @@ class DiagnosticTests(unittest.TestCase):
         """验证错误中的连接地址与主机不进入公开诊断。"""
         diagnostics = ConnectionDiagnostics()
         request = flow('https://api.invalid/node/v1/status')
-        diagnostics.record('proxy.error', request,
-                           reason='api.invalid other.invalid:9443/private-entry 192.0.2.10:8443 [2001:db8::10]:9443 2001:db8::20')
+        # 固定时间与关联编号，避免随机数字恰好包含被检查的端口号。
+        request.id = '11111111-1111-4111-8111-111111111111'
+        request.client_conn.id = '22222222-2222-4222-8222-222222222222'
+        request.server_conn.id = '33333333-3333-4333-8333-333333333333'
+        with patch('connection_diagnostics.time.time', return_value=1700000000):
+            diagnostics.record('proxy.error', request,
+                               reason='api.invalid other.invalid:9443/private-entry 192.0.2.10:8443 [2001:db8::10]:9443 2001:db8::20')
         serialized = json.dumps(diagnostics.snapshot())
         for value in ('api.invalid', 'other.invalid', '192.0.2.10', '2001:db8::10',
                       '2001:db8::20', '9443', '8443', '/private-entry'):
