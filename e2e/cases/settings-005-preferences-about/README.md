@@ -23,3 +23,5 @@ language、zh-hans 内 checkmark-icon、app-version-text、agreement-title、pri
 2026-09-26 已改用默认已有 staging 账号进行桌面与手机真实验证；运行时仍需满足上述空态/业务数据前置条件。
 
 已有账号登录后若大厅被已观察到的 `<节点号> v10/club?user_id=… 网络有点问题，请重试` 提示阻挡，只读 fixture 使用最多执行一次的可见弹窗处理器，核对完整文案并点击“好的”（晚到的后台提示也适用，网络提示优先于隐私同意），同时记录 `staging-background-error` 注记；不处理其他错误或重复提示。
+
+关联 [应用缺陷 #7531](https://github.com/kevinanew/laiwan_react_native/issues/7531)：独立游客以320×568实际打开我的页，真实 Tab 聚焦下载帮助、关于来玩、设置和隐私，分别使用 Space 与 Enter 并确认目标页面打开，焦点项为按钮角色且可顺序聚焦。不登录、不修改业务数据。
