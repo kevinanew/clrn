@@ -93,11 +93,12 @@ async function verifySinglePrediction(page: Page, proxy: TexasProxy, room: strin
   try {
     await proxy.configureUI({ holdPredictionResponse: true });
     try {
-      await buttons.first().click();
+      // 既有 prediction_bet 快照选择第二个金额，保持相同的成功展示。
+      await buttons.last().click();
       await expect(visible(page, 'bet-next-hand-loading')).toBeVisible();
       await expect.poll(/** 确认模拟成功响应仍处于等待。 */ () => proxy.pendingPredictionResponses()).toBe(1);
+      await buttons.last().click({ force: true });
       await buttons.first().click({ force: true });
-      await buttons.nth(1).click({ force: true });
       await expect(visible(page, 'bet-next-hand-loading')).toBeVisible();
       expect(requestCount).toBe(1);
     } finally {
