@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { expect, type TexasProxy } from './proxy';
 import type { VisualScenario } from '../../scenarioTypes';
 import { HALL_VARIANT_STATES } from './scenarios';
@@ -37,8 +37,7 @@ export async function captureHallVariants(page: Page, scenario: VisualScenario, 
   await click(page, 'report-pair-play-close-button');
   await proxy.replayTexas(room, { scene: 'hall-settlement' });
   await advance(page);
-  await visible(page, 'bet-next-hand-button').first().click();
-  await advance(page);
+  await verifySinglePrediction(page, proxy, room);
   await expect(visible(page, 'bet-next-hand-has-bet-icon')).toBeVisible();
   await expect(visible(page, 'bet-next-hand-placeholder')).toBeVisible();
   await snapshot('prediction_bet');
@@ -71,4 +70,44 @@ export async function captureHallVariants(page: Page, scenario: VisualScenario, 
   await expect(visible(page, 'common-alert-message')).toContainText(/冷却|冷卻|cool/i);
   await snapshot('delay_cooldown_alert', 0);
   done();
+}
+
+/**
+ * 保持首次模拟下注响应挂起时重复点击两个金额，核对浏览器只发出一个请求。
+ * @param page - 执行操作的 Playwright 页面。
+ * @param proxy - 本轮独占的代理控制对象。
+ * @param room - 当前回放房间 ID。
+ */
+async function verifySinglePrediction(page: Page, proxy: TexasProxy, room: string): Promise<void> {
+  const buttons = page.locator('[data-testid="bet-next-hand-button"]:visible');
+  await expect(buttons).toHaveCount(2);
+  let requestCount = 0;
+  /**
+   * 统计当前房间的下注 PUT，忽略其他接口。
+   * @param request - 浏览器发出的请求。
+   */
+  const countPrediction = (request: Request) => {
+    if (request.method() === 'PUT' && new URL(request.url()).pathname === `/v10/texas_holdem/room/${room}/hand_prediction`) requestCount++;
+  };
+  page.on('request', countPrediction);
+  try {
+    await proxy.configureUI({ holdPredictionResponse: true });
+    try {
+      // 既有 prediction_bet 快照选择第二个金额，保持相同的成功展示。
+      await buttons.last().click();
+      await expect(visible(page, 'bet-next-hand-loading')).toBeVisible();
+      await expect.poll(/** 确认模拟成功响应仍处于等待。 */ () => proxy.pendingPredictionResponses()).toBe(1);
+      await buttons.last().click({ force: true });
+      await buttons.first().click({ force: true });
+      await expect(visible(page, 'bet-next-hand-loading')).toBeVisible();
+      expect(requestCount).toBe(1);
+    } finally {
+      await proxy.configureUI({});
+    }
+    await advance(page);
+    await expect(visible(page, 'bet-next-hand-has-bet-icon')).toBeVisible();
+    expect(requestCount).toBe(1);
+  } finally {
+    page.off('request', countPrediction);
+  }
 }

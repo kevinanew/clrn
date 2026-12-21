@@ -51,11 +51,16 @@ export class TexasProxy {
     if (mode) await this.proxy.command('texas/view', { mode });
   }
   /**
-   * 设置德州申请列表或 RPC 错误响应，用于面板分支截图。
-   * @param options - applications 指定申请列表状态，rpcError 指定要模拟的 RPC 错误。
+   * 设置德州申请列表、RPC 错误响应或暂缓虚拟下注响应。
+   * @param options - applications 指定申请列表状态，rpcError 指定要模拟的 RPC 错误，holdPredictionResponse 暂缓虚拟下注成功响应。
    */
-  configureUI(options: { applications?: 'pending' | 'resolved' | 'more'; rpcError?: 'retry' | 'balance' | 'auth' | null }): Promise<ProxyStatus> {
+  configureUI(options: { applications?: 'pending' | 'resolved' | 'more'; rpcError?: 'retry' | 'balance' | 'auth' | null; holdPredictionResponse?: boolean }): Promise<ProxyStatus> {
     return this.proxy.command('texas/ui', options);
+  }
+  /** 读取当前回放房间中尚未释放的虚拟下注响应数量。 */
+  async pendingPredictionResponses(): Promise<number> {
+    const result = await this.proxy.command<{ pendingPredictionResponses: number }>('status');
+    return result.pendingPredictionResponses;
   }
   /**
    * 设置新版德州战绩的正常记录或空列表。
