@@ -1,6 +1,6 @@
 /** 在导航前安装浏览器和应用事件采集；失败时先保存诊断，再由调用方清理房间。 */
 import type { Request, TestInfo } from '@playwright/test';
-import { safeDiagnosticReason } from '../../../scripts/request-failure.cjs';
+import { browserFailureReason, safeDiagnosticReason } from '../../../scripts/request-failure.cjs';
 import { writeFile } from 'node:fs/promises';
 import { DiagnosticRecorder } from '../../../e2e/helpers/diagnostic-recorder';
 import { diagnosticFields, diagnosticNode } from '../../../e2e/helpers/diagnostic-privacy';
@@ -121,7 +121,7 @@ export async function installConnectionDiagnostics(context: DiagnosticContext, p
     const entry = requests.get(request);
     if (entry) recorder.record('http.failed', { ...entry, status: entry.status ?? 'unavailable',
       response: entry.status === undefined ? 'not-received' : 'received', elapsedMs: Date.now() - entry.start,
-      reason: request.failure()?.errorText || 'unknown' });
+      reason: failedReadReason(entry.path, entry.method, request.failure()?.errorText) });
     requests.delete(request);
   });
   page.on('websocket', /** 为 WebSocket 分配连接标识并监听错误与关闭事件。
@@ -170,4 +170,15 @@ export async function installConnectionDiagnostics(context: DiagnosticContext, p
       if (failure) console.log(summary);
     },
   };
+}
+
+/**
+ * 续时价格使用固定失败枚举，其余通用日志保持原行为。
+ * @param path - 请求路径。
+ * @param method - 请求方法。
+ * @param errorText - 浏览器报告的错误类型。
+ */
+function failedReadReason(path: string, method: string, errorText: string | undefined): string {
+  if (path === '/v3/pay_action/batch/price' && method === 'POST') return browserFailureReason(errorText);
+  return errorText || 'unknown';
 }

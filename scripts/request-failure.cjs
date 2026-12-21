@@ -75,6 +75,17 @@ function requestFailureReason(error) {
 }
 
 /**
+ * 区分真实浏览器取消、超时和连接失败，不根据耗时推测原因。
+ * @param value - 浏览器报告的错误类型。
+ */
+function browserFailureReason(value) {
+  const browserReasons = { 'net::ERR_ABORTED': 'aborted', 'net::ERR_TIMED_OUT': 'timeout',
+    'net::ERR_CONNECTION_CLOSED': 'connection-failed', 'net::ERR_CONNECTION_RESET': 'connection-failed',
+    'net::ERR_CONNECTION_REFUSED': 'connection-failed', 'net::ERR_NAME_NOT_RESOLVED': 'connection-failed' };
+  return Object.hasOwn(browserReasons, value ?? '') ? browserReasons[value] : 'request-failed';
+}
+
+/**
  * 构造可直接传播、打印和持久化的安全错误；状态只接受调用方实际收到的 HTTP 响应。
  * @param operation - 代码中固定的逻辑操作标识。
  * @param reason - 已审阅的错误类别。
@@ -121,10 +132,10 @@ function safeDiagnosticReason(value) {
     const safe = reviewedRequestMessage(value);
     if (safe) return safe;
     if (/^detail=withheld reason=(?:request-failed|timeout|connection-failed|aborted)$/.test(value)) return value;
-    if (['timeout', 'connection-failed', 'detail-withheld'].includes(value)) return value;
+    if (['timeout', 'connection-failed', 'detail-withheld', 'aborted', 'request-failed', 'http2-stream-cancelled'].includes(value)) return value;
     if (/^(?:net::ERR_(?:ABORTED|CONNECTION_(?:CLOSED|RESET|REFUSED)|TIMED_OUT|NAME_NOT_RESOLVED)|unknown)$/.test(value)) return value;
   }
   return `detail=withheld reason=${requestFailureReason(value)}`;
 }
 
-module.exports = { requestFailure, requestFailureReason, safeDiagnosticReason };
+module.exports = { requestFailure, requestFailureReason, safeDiagnosticReason, browserFailureReason };
