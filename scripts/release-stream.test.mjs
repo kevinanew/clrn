@@ -159,8 +159,9 @@ test('生产 HTTP 服务的完整读取与首块取消均释放源，取消保�
  */ event => events.push(event),
     openStream: /** 使用生产原生读取源，仅观察资源释放。
  * @param filename - 本例文件。
- */ filename => {
-      const source = createReadStream(filename);
+ * @param options - 实际生产文件读取范围。
+ */ (filename, options) => {
+      const source = createReadStream(filename, options);
       sources.push(source);
       return source;
     },

@@ -32,6 +32,15 @@ export function pipeReleaseFile(stream, response) {
 }
 
 /**
+ * 按已声明的 Content-Length 读取非空文件，最后一个字节后无需额外异步读取 EOF。
+ * 空文件仍正常打开，读取错误仍通过原有文件流处理。
+ * @param size - 已声明的文件大小。
+ */
+function releaseFileOptions(size) {
+  return size > 0 ? { end: size - 1 } : undefined;
+}
+
+/**
  * 校验实际入口版本，避免仅凭压缩包标签把错误构建交给浏览器。
  * @param directory - 已解包的静态根目录。
  * @param expectedCommit - 预期的完整应用提交编号。
@@ -102,7 +111,7 @@ export async function startReleaseWebServer(directory, { record = /** 未配置�
       });
       if (request.method === 'HEAD') response.end();
       else {
-        const stream = openStream(filename);
+        const stream = openStream(filename, releaseFileOptions(information.size));
         diagnostic.stream(stream);
         pipeReleaseFile(stream, response);
       }

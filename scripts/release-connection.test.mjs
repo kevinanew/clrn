@@ -1,5 +1,6 @@
 /** 本地 Release 使用真实 HTTP 验证逐响应关闭，不依赖空闲超时或重试。 */
 import assert from 'node:assert/strict';
+import { close, createReadStream, open, read as readFileChunk } from 'node:fs';
 import { Agent, request } from 'node:http';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -39,8 +40,31 @@ test('逐响应关闭静态上游，完整读取和原HTTP状态保留，不等�
   context.after(/** 发布连接测试结束后删除临时资源目录。 */ () => rm(directory, { recursive: true, force: true }));
   const contents = Buffer.alloc(4 * 1024 * 1024, 65);
   await writeFile(path.join(directory, 'index.html'), contents);
+  await writeFile(path.join(directory, 'empty.js'), '');
   const events = [];
   const { server, baseUrl } = await startReleaseWebServer(directory, {
+    openStream: /** 使用真实文件流，模拟最后一个数据块后的额外 EOF 读取延迟。
+ * @param filename - 本例实际文件。
+ * @param options - 生产服务提供的读取范围。 */ (filename, options) => createReadStream(filename, { ...options, fs: { open, close,
+      /**
+       * 保留真实文件读取，故意延后文件结束通知。
+       * @param fd - 当前文件描述符。
+       * @param buffer - 读取缓冲区。
+       * @param offset - 缓冲区偏移量。
+       * @param length - 请求读取长度。
+       * @param position - 文件读取位置。
+       * @param callback - 文件读取完成回调。
+       */
+      read(fd, buffer, offset, length, position, callback) {
+        readFileChunk(fd, buffer, offset, length, position, /** 延迟零字节读取回调，模拟繁忙运行器的线程池调度。
+ * @param error - 实际文件读取错误。
+ * @param bytesRead - 实际读取字节数。
+ * @param result - 读取缓冲区。 */ async (error, bytesRead, result) => {
+          if (!error && bytesRead === 0) await setTimeout(100);
+          callback(error, bytesRead, result);
+        });
+      },
+    } }),
     record: /** 保存本例固定安全事件。
  * @param event - 生产服务的生命周期。
  */ event => events.push(event),
@@ -49,7 +73,7 @@ test('逐响应关闭静态上游，完整读取和原HTTP状态保留，不等�
   context.after(/** 销毁连接池并关闭测试服务及所有残留连接。 */ () => { agent.destroy(); server.closeAllConnections(); server.close(); });
   const requests = [
     ['GET', '', 200, contents], ['GET', '', 200, contents],
-    ['HEAD', '', 200, Buffer.alloc(0)], ['GET', 'missing.js', 404, Buffer.alloc(0)],
+    ['GET', 'empty.js', 200, Buffer.alloc(0)], ['HEAD', '', 200, Buffer.alloc(0)], ['GET', 'missing.js', 404, Buffer.alloc(0)],
     ['POST', '', 405, Buffer.alloc(0)],
   ];
   // 收完正文即发下一次，不等服务或客户端的 socket close 回调。
