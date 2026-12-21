@@ -9,11 +9,26 @@ P1：手机号登录表单的输入、国家区号回填及密码方式切换。
 | 操作 | 预期 |
 | --- | --- |
 | 打开登录 → 手机号登录 → 选择中国香港 +852 → 填写非真实号码 → 切换密码登录 | 选区号后填写号码可回读，区号显示 +852，密码字段被遮蔽。 |
+| 320×568 移动视口从游客大厅点击「加入私人房间」→ 电话号码登录 | Staging 提示位于登录/注册按钮及密码登录入口下方，三者互不遮挡，滚动可见提示。 |
+
+窄屏回归由默认功能测试收集。单独复测可在 `e2e/` 运行：
+
+```sh
+npm ci
+npm run test:functional:existing -- auth-004-phone-country-code --project mobile --grep 窄屏
+```
+
+默认 CI 按本轮固定 H5 Release 运行，线上复测设置 `E2E_EXPECT_BUILD_SHA` 核对应用提交。
 
 ## 定位契约
 
 phone-number-input、country-code-selector、pick-country-code-container、country-code-list-item-852、sms-request-code-button、password-sign-in-button、password-input（手机号密码页为容器，其内唯一 input 为密码框）。使用 data-testid 并断言当前可见目标唯一。缺少目标时失败，不跳过；无需业务接口写入。
 
 ## 关联问题
+
+- [kevinanew/laiwan_react_native#7515](https://github.com/kevinanew/laiwan_react_native/issues/7515)
+- [反馈 PR #7517](https://github.com/kevinanew/laiwan_react_native/pull/7517)
+- [修复 PR #7519](https://github.com/kevinanew/laiwan_react_native/pull/7519)
+
 
 2026-09-26 已使用真实 Playwright 探索线上入口。初始国家区号异步加载并随访问地区变化（本机 +86、GitHub CI +1），等待有效数字区号就绪后再操作。线上切换国家区号会清空已有号码，本案例先选区号再填写，不断言保留旧输入。区号列表有常用地区及字母分组，853 可能重复；使用当前可见且唯一的 852。不注册、不发验证码、不改密、不提交登录凭据。
