@@ -46,6 +46,9 @@
 | 自动补码开启、已选举报玩家及理由 | `hall_variants`: auto_rebuy_enabled、pair_play_selected |
 | 下注成功、猜牌亏损、钻石结果、加时冷却及提示 | prediction_bet、prediction_loss、prediction_diamond、delay_cooldown、delay_cooldown_alert |
 
+`hall_variants` 的 `prediction_bet` 暂缓首个模拟下注响应，期间重复点击同金额及另一金额，
+核对浏览器只发送一次 PUT，并在释放响应后确认下注成功。复用当前回放房，不发起真实下注或新增房间。
+
 新增 `full_table_multiple_pots` 回放九个底池 `[90, 80, 70, 60, 50, 40, 30, 20, 10]`，合计 `450`；截图前检查九人、全部金额、两列五行、末项可见和每项均位于列表范围内。该状态复用 `signed_in_texas_table_states`，纳入核心及全量回归，覆盖三种语言和两个视口。
 
 九人满桌按座位回放 BTN、SB、BB、UTG、MP1、MP2、MP3、HJ、CO；截图前逐玩家断言位置标签可见，并检查庄家 D 标记。

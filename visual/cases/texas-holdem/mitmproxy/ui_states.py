@@ -8,22 +8,51 @@ class UIStates:
     """管理德州申请列表、用户设置与 RPC 错误展示状态。"""
     def __init__(self):
         """初始化界面或缓存状态，确保首次使用从默认配置开始。"""
+        self.pending_prediction_responses = []
         self.release()
 
     def release(self):
         """清除带入申请和 RPC 错误配置，恢复默认透传。"""
         self.applications = None
         self.rpc_error = None
+        self.hold_prediction_response = False
+        self.resume_prediction_responses()
 
     def configure(self, options):
         """校验并设置带入申请阶段和 RPC 错误模式。"""
-        if not isinstance(options, dict) or set(options) - {'applications', 'rpcError'}:
+        if not isinstance(options, dict) or set(options) - {'applications', 'rpcError', 'holdPredictionResponse'}:
             raise ValueError('Invalid UI options')
         if options.get('applications') not in (None, 'pending', 'resolved', 'more') or (
-                options.get('rpcError') not in (None, 'retry', 'balance', 'auth')):
+                options.get('rpcError') not in (None, 'retry', 'balance', 'auth')) or not isinstance(
+                    options.get('holdPredictionResponse', False), bool):
             raise ValueError('Invalid UI state')
         self.applications = options.get('applications')
         self.rpc_error = options.get('rpcError')
+        self.hold_prediction_response = options.get('holdPredictionResponse', False)
+        if not self.hold_prediction_response:
+            self.resume_prediction_responses()
+
+    def resume_prediction_responses(self):
+        """恢复所有本轮暂缓的模拟响应，避免清理时遗留请求。"""
+        for flow in self.pending_prediction_responses:
+            flow.resume()
+        self.pending_prediction_responses.clear()
+
+    def is_unexpected_prediction(self, flow, room_id, staging_source):
+        """暂缓模式下拒绝其他房间的猜牌写入，避免触及真实下注。"""
+        path = urlsplit(flow.request.path).path
+        return (self.hold_prediction_response and flow.request.method in ('PUT', 'DELETE')
+                and path.endswith('/hand_prediction')
+                and (not staging_source or not room_id
+                     or path != f'/v10/texas_holdem/room/{room_id}/hand_prediction'))
+
+    def hold_prediction_if_configured(self, flow, room_id):
+        """仅暂缓当前回放房的模拟下注成功响应，等待场景显式释放。"""
+        path = urlsplit(flow.request.path).path
+        if (self.hold_prediction_response and room_id and flow.request.method == 'PUT'
+                and path == f'/v10/texas_holdem/room/{room_id}/hand_prediction'):
+            flow.intercept()
+            self.pending_prediction_responses.append(flow)
 
     def rpc_result(self, frame):
         """为限定的牌局操作或支付 RPC 返回已配置的业务错误。"""

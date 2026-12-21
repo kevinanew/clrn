@@ -32,7 +32,7 @@ class UIStateTests(unittest.TestCase):
 
     def test_界面控制必须认证并匹配房间与有效状态(self):
         """验证界面控制必须认证并匹配房间与有效状态。"""
-        for body in ([], {'rpcError': 'unknown'}, {'applications': 'unknown'}, {'other': True}):
+        for body in ([], {'rpcError': 'unknown'}, {'applications': 'unknown'}, {'holdPredictionResponse': 'true'}, {'other': True}):
             self.assertEqual(self.control(body).response.status_code, 400)
         self.assertEqual(self.control({'rpcError': 'auth'}, None).response.status_code, 403)
         self.assertIsNone(self.addon.ui.rpc_error)
@@ -69,6 +69,31 @@ class UIStateTests(unittest.TestCase):
             self.assertIsNotNone(self.request(path, method).response)
             self.assertIsNone(self.request(path.replace(ROOM, OTHER), method).response)
         self.assertIsNone(self.request(path, 'POST').response)
+
+    def test_暂缓下注响应仅命中当前房间并在释放时恢复(self):
+        """确保暂缓响应只用于本轮模拟下注，其他请求及清理不受影响。"""
+        self.control({'holdPredictionResponse': True})
+        path = f'/v10/texas_holdem/room/{ROOM}/hand_prediction'
+        first = self.request(path, 'PUT')
+        second = self.request(path, 'PUT')
+        self.assertTrue(first.intercepted)
+        self.assertTrue(second.intercepted)
+        self.assertEqual(first.response.status_code, 200)
+        self.assertEqual(self.addon.status()['pendingPredictionResponses'], 2)
+        self.assertFalse(self.request(path, 'DELETE').intercepted)
+        other = self.request(path.replace(ROOM, OTHER), 'PUT')
+        self.assertFalse(other.intercepted)
+        self.assertEqual(other.response.status_code, 403)
+        self.assertEqual(self.request(path, 'PUT', host='node-9.service.invalid').response.status_code, 403)
+        self.control({})
+        self.assertFalse(first.intercepted)
+        self.assertFalse(second.intercepted)
+        self.assertEqual(self.addon.status()['pendingPredictionResponses'], 0)
+        self.control({'holdPredictionResponse': True})
+        held = self.request(path, 'PUT')
+        self.addon.ui.release()
+        self.assertFalse(held.intercepted)
+        self.assertEqual(self.addon.status()['pendingPredictionResponses'], 0)
 
     def test_支付隔离严格匹配房间方法与确切动作(self):
         """验证支付隔离严格匹配房间方法与确切动作。"""

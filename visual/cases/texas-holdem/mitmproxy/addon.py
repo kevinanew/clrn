@@ -80,6 +80,7 @@ class TexasVisualProxy:
             'proxiedRequests': self.proxied_requests, 'stabilizedRequests': self.stabilized_requests,
             'replayedMessages': self.texas.replayed_messages,
             'roomActionCounts': self.texas.room_action_counts,
+            'pendingPredictionResponses': len(self.ui.pending_prediction_responses),
         }
 
     def websocket_message(self, flow):
@@ -134,6 +135,9 @@ class TexasVisualProxy:
 
     def request(self, flow):
         """路由德州控制、虚拟玩家预检和当前场景业务请求。"""
+        if self.ui.is_unexpected_prediction(flow, self.texas.room_id, is_staging(flow.request.host)):
+            respond(flow, {'error': 'Isolated prediction room only'}, 403)
+            return
         if not route_request(self, flow, diagnostics, is_staging):
             return
         if self.prepare_read(flow):
@@ -145,6 +149,7 @@ class TexasVisualProxy:
             return
         if fixture is not None:
             respond(flow, {'ok': True, 'result': fixture})
+            self.ui.hold_prediction_if_configured(flow, self.texas.room_id)
             self.stabilized_requests += 1
             return
         fixture = self.records.fixture(path, flow.request.method, self.texas.self_id)
