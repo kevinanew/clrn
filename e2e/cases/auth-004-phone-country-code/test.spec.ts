@@ -1,5 +1,6 @@
 import { expect, test } from '../../helpers/diagnostic-test';
 import { openHall, prepareContext, unique } from '../_shared/page';
+import './password-placeholder.scenario';
 
 test('AUTH-004：手机号登录选择国家区号并切换密码方式', /** 验证AUTH-004：手机号登录选择国家区号并切换密码方式。
  * @param root0 - 当前调用提供的页面、账号或其他夹具。 */ async ({ page, context }) => {
