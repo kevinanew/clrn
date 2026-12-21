@@ -319,3 +319,13 @@ test('正常 PR 和 master 文档 push 不按路径免除五组回归', /** 检�
     assert.equal(parent.split(`uses: ./.github/workflows/${name}.yml`).length - 1, 1);
   }
 });
+
+test('基础工作流在普通分支及 PR 的文档更新后仍触发', /** 检查两组基础门禁没有路径限制。 */ async () => {
+  for (const name of ['lint', 'account-tools']) {
+    const workflow = await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
+    const triggers = workflow.split('\npermissions:')[0];
+    assert.match(triggers, /\n {2}push:\n {4}branches: \['\*\*'\]\n/);
+    assert.match(triggers, /\n {2}pull_request:\n/);
+    assert.doesNotMatch(triggers, /paths(?:-ignore)?:/);
+  }
+});
