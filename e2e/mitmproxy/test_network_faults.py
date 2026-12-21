@@ -146,6 +146,37 @@ class NetworkFaultTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(request.error)
             self.assertEqual(self.addon.intercepted_requests, 1)
 
+    async def test_带入查询故障限定账号且解除后透传(self):
+        """仅阻断指定 staging 账号的 pending GET，拒绝不带账号的配置。"""
+        self.assertEqual((await self.configure("buy-in-pending-failure")).response.status_code, 400)
+        account = "12345678-1234-4abc-9876-123456789abc"
+        configure = flow(
+            "http://test-mitmproxy.invalid/scenario", "POST",
+            json.dumps({"scenario": "buy-in-pending-failure", "userId": account}).encode(), "test-token",
+        )
+        await self.addon.request(configure)
+        self.assertEqual(configure.response.status_code, 200)
+        url = f"https://node-0.service.invalid/v10/buy_in/auditor/{account}/applications/pending"
+        for target, method in (
+            (url.replace(account, "another-account"), "GET"),
+            (url.replace("pending", "processed"), "GET"),
+            (url.replace("node-0.service.invalid", "outside.invalid"), "GET"),
+            (url, "POST"),
+            (url, "OPTIONS"),
+        ):
+            unrelated = flow(target, method)
+            await self.addon.request(unrelated)
+            self.assertIsNone(unrelated.error)
+        failed = flow(url)
+        await self.addon.request(failed)
+        self.assertIsNotNone(failed.error)
+        self.assertEqual(self.addon.intercepted_requests, 1)
+        await self.configure(None)
+        recovered = flow(url)
+        await self.addon.request(recovered)
+        self.assertIsNone(recovered.error)
+        self.assertIsNone(recovered.response)
+
     async def test_登录保留既有用户分支且不计为故障(self):
         """验证登录保留既有用户分支且不计为故障。"""
         url = "https://node-0.service.invalid/public/v10/user/username/is_existed"
