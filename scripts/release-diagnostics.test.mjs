@@ -102,7 +102,8 @@ test('实际静态服务成功、404和文件流失败仍保持原传输结果�
  */ event => events.push(event),
     openStream: /** 仅替换文件流读取边界。
  * @param filename - 本例静态文件。
- */ filename => fail ? new Readable({ /** 注入实际读取失败。 */ read() { this.destroy(new Error(secret)); } }) : createReadStream(filename),
+ * @param options - 实际生产文件读取范围。
+ */ (filename, options) => fail ? new Readable({ /** 注入实际读取失败。 */ read() { this.destroy(new Error(secret)); } }) : createReadStream(filename, options),
   });
   context.after(/** 关闭诊断测试服务与所有活动连接。 */ () => { server.closeAllConnections(); server.close(); });
   const response = await fetch(baseUrl);
