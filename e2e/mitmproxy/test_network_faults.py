@@ -74,6 +74,32 @@ class NetworkFaultTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(recovered.error)
         self.assertEqual(self.addon.intercepted_requests, 2)
 
+    async def test_恢复房间场景仅隔离假房间并按阶段返回(self):
+        """验证假房间查询故障、开放与关闭，并阻止非读取操作。"""
+        url = "https://node-4.service.invalid/v1/room/reconnect-local-fixture-7452"
+        await self.configure("room-reconnect-failure")
+        failed = flow(url)
+        await self.addon.request(failed)
+        self.assertIsNotNone(failed.error)
+        self.assertEqual(self.addon.intercepted_requests, 1)
+        for status in ("opening", "closed"):
+            await self.configure(f"room-reconnect-{status}")
+            request = flow(url)
+            await self.addon.request(request)
+            self.assertEqual(request.response.json()["result"]["room_status"], status)
+            self.assertEqual(self.addon.intercepted_requests, 1)
+        blocked = flow(url, "POST")
+        await self.addon.request(blocked)
+        self.assertEqual(blocked.response.status_code, 405)
+        unrelated = flow("https://node-4.service.invalid/v1/room/real-room")
+        await self.addon.request(unrelated)
+        self.assertIsNone(unrelated.response)
+        self.assertIsNone(unrelated.error)
+        external = flow(url.replace("node-4.service.invalid", "outside.invalid"))
+        await self.addon.request(external)
+        self.assertIsNone(external.response)
+        self.assertIsNone(external.error)
+
     async def test_延迟不阻塞控制或无关请求(self):
         """验证延迟不阻塞控制或无关请求。"""
         await self.configure("hall-timeout")
