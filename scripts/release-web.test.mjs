@@ -312,6 +312,9 @@ test('PR 按变更范围触发，master 保留全量及每日验收入口', /** 
   assert.match(parent, /uses: \.\/\.github\/workflows\/account-tools.yml/);
   assert.match(pr, /\non:\n {2}pull_request:\n/);
   assert.match(pr, /uses: dorny\/paths-filter@/);
+  assert.match(pr, /ref: \$\{\{ github.sha \}\}\n\s+fetch-depth: 2/);
+  assert.equal(pr.split("token: ''").length - 1, 3);
+  assert.equal(pr.split('base: ${{ github.event.pull_request.base.sha }}').length - 1, 3);
   for (const name of ['e2e', 'functional', 'interactions', 'visual', 'animations']) {
     const workflow = await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
     const triggers = workflow.split('  workflow_call:')[0];

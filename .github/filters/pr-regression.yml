@@ -1,5 +1,5 @@
-# Each filter uses predicate-quantifier: every. Put alternatives in one brace
-# pattern; exclude documentation/local unit tests from browser jobs.
+# 每个筛选规则使用 predicate-quantifier: every。多个可选路径写在同一组花括号中。
+# 文档及本机单元测试不触发浏览器回归。
 e2e:
   - 'e2e/*.spec.ts'
 functional:
@@ -26,8 +26,8 @@ animations_wide:
   - 'visual/animations/snapshots/**'
 deleted:
   - deleted: '**'
-# Unknown, shared and configuration changes require all browser suites.
-# Keep this list aligned with the isolated paths above.
+# 未知路径、公共代码及配置变更触发全部浏览器回归。
+# 此处排除项应与上方已明确划分的路径保持一致。
 shared:
   - '**'
   - '!**/*.md'

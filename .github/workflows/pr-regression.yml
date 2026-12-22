@@ -5,7 +5,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
   group: h5-pr-regression-${{ github.event.pull_request.number }}
@@ -30,15 +29,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # 固定检出本轮 PR 的合并提交及其两个父提交，避免排队期间的新提交影响测试范围。
+          ref: ${{ github.sha }}
+          fetch-depth: 2
           persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
+          token: ''
+          base: ${{ github.event.pull_request.base.sha }}
           filters: .github/filters/pr-regression.yml
           predicate-quantifier: every
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: visual
         with:
+          token: ''
+          base: ${{ github.event.pull_request.base.sha }}
           filters: |
             app:
               - 'visual/cases/{account,auth,club,game-record,hall,help,launch,message,private-room,wallet}/snapshots/**'
@@ -49,6 +55,8 @@ jobs:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: animations
         with:
+          token: ''
+          base: ${{ github.event.pull_request.base.sha }}
           filters: |
             app:
               - 'visual/animations/{ambient,application,dialogs,search-prompt,skeleton,slot,slotPopups}.spec.ts'

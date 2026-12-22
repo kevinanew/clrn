@@ -6,7 +6,7 @@ on:
     branches: [master]
   workflow_dispatch:
   schedule:
-    - cron: '17 19 * * *' # 每日 03:17 Manila（master 成为默认分支时直接生效）
+    - cron: '17 19 * * *' # 马尼拉时间每日 03:17（master 成为默认分支时直接生效）
 
 permissions:
   contents: read

@@ -75,6 +75,8 @@ GitHub 收到跳过标记时工作流本身可能不启动，合并前必须核�
 
 `master` push 统一由 `staging-deployment.yml` 校验触发提交的固定 Release 后调用五组套件；每次 push 不会因部署记录与其他文件混合而重复执行同一套件。
 PR 的浏览器回归由 `pr-regression.yml` 统一协调，文件范围由 `dorny/paths-filter` 和 `.github/filters/pr-regression.yml` 定义。
+范围识别使用本次 PR 事件的固定 base SHA 与 checkout 的固定 merge SHA 进行 Git diff。
+`token: ''` 禁用按 PR 编号读取最新文件列表的 API，避免排队期间的新提交改变本轮测试范围。
 独立测试文件使用 Playwright 的 `--only-changed`；删除测试运行对应完整套件。案例辅助代码可能跨套件被引用，按公共代码保守处理。
 视觉基准和明确的动画测试按应用、德州、拼三张选择套件，公共代码、配置或未知路径触发五组完整回归。
 纯文档及独立本机单元测试文件仍执行基础检查，无需额外浏览器回归。创建数据的功能场景保持原有手动验收方式。
