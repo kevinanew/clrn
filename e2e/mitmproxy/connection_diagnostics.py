@@ -269,7 +269,7 @@ class ConnectionDiagnostics:
                           status=flow.response.status_code if flow.response else 'unavailable',
                           response='received' if flow.response else 'not-received',
                           elapsedMs=self.pending_price_elapsed(flow),
-                          **room_error_fields(flow), **self.price_connection(flow))
+                          **self.price_connection(flow))
 
     def pending_price_elapsed(self, flow):
         """缺失请求开始时间时明确标记不可用。"""
@@ -278,10 +278,12 @@ class ConnectionDiagnostics:
 
     def price_connection(self, flow):
         """只在观察到实际建连尝试时记录该流的上游连接编号。"""
-        if flow.request.method != 'POST' or safe_path(flow.request.path) != '/v3/pay_action/batch/price':
+        if flow.request.method not in ('OPTIONS', 'POST') or safe_path(flow.request.path) != '/v3/pay_action/batch/price':
             return {}
         return {'upstreamConnectionId': str(flow.server_conn.id)
-                if flow.server_conn.timestamp_start is not None else 'unavailable'}
+                if flow.server_conn.timestamp_start is not None else 'unavailable',
+                'requestKind': 'proxy-options' if flow.request.method == 'OPTIONS' else 'proxy-post',
+                'preflightAssociation': 'unknown', **room_error_fields(flow)}
 
     def track_pending_price(self, flow, source):
         """仅保留续时价格的未终止真实流，有界且不保存认证资料副本。"""
@@ -337,8 +339,15 @@ class ConnectionDiagnostics:
                         errorFamily=error_family(flow.error.msg if flow.error else None),
                         source='release-static' if release_origin_match(flow) == 'matched' else 'laiwan_proxy',
                         status=flow.response.status_code if flow.response else 'unavailable',
-                        response='received' if flow.response else 'not-received', **room_error_fields(flow),
-                        **self.price_connection(flow))
+                        response='received' if flow.response else 'not-received',
+                        **self.price_error_observation(flow))
+
+    def price_error_observation(self, flow):
+        """保留真实失败观测耗时，不将浏览器取消推断成代理终止。"""
+        fields = self.price_connection(flow)
+        if fields:
+            fields['elapsedMs'] = self.pending_price_elapsed(flow)
+        return {**room_error_fields(flow), **fields}
 
     def websocket_start(self, flow):
         """记录 WebSocket 建立事件及连接标识。"""

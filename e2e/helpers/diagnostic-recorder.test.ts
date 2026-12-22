@@ -160,3 +160,17 @@ test('续时价格 pending 保留观测阶段且不传播正文或虚构状态',
   assert.equal(diagnosticFields({ responseBodyReceived: 'synthetic-secret' }).responseBodyReceived, 'unavailable');
   assert.equal(diagnosticFields({ reason: 'http2-stream-cancelled' }).reason, 'http2-stream-cancelled');
 });
+
+
+test('价格预检仅保留实际观察类别，未知关联不伪造标识', /** 验证浏览器与代理各自观察的安全枚举。 */ () => {
+  const recorder = new DiagnosticRecorder();
+  recorder.record('http.failed', { method: 'POST', requestKind: 'browser-logical-post', preflightAssociation: 'unknown', reason: 'aborted' });
+  recorder.merge([{ event: 'proxy.pending', method: 'OPTIONS', requestKind: 'proxy-options', preflightAssociation: 'unknown',
+    upstreamConnectionId: 'unavailable', status: 'unavailable', response: 'not-received' }]);
+  const events = recorder.snapshot().events;
+  assert.equal(events[0].requestKind, 'browser-logical-post');
+  assert.equal(events[1].requestKind, 'proxy-options');
+  assert.equal(events[1].preflightAssociation, 'unknown');
+  assert.deepEqual(diagnosticFields({ requestKind: 'private-secret', preflightAssociation: 'fake-id' }),
+    { requestKind: 'unavailable', preflightAssociation: 'unavailable' });
+});
