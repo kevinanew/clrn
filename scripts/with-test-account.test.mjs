@@ -71,6 +71,7 @@ async function hold(t, pool) {
       username: process.env.E2E_TEST_USERNAME,
       creation: process.env.E2E_CREATION_USERNAME,
       visual: process.env.VISUAL_USERNAME,
+      leasedUserId: process.env.CLRN_TEST_ACCOUNT_LEASED_USER_ID,
       samePassword: process.env.E2E_TEST_PASSWORD === process.env.E2E_CREATION_PASSWORD
         && process.env.E2E_TEST_PASSWORD === process.env.VISUAL_PASSWORD,
       creationState: process.env.E2E_CREATION_STORAGE_STATE_FILE || null,
@@ -92,6 +93,7 @@ test('并发任务独占不同账号，池耗尽时失败，结束后可复用',
   for (const run of [first, second]) {
     assert.equal(run.identity.creation, run.identity.username);
     assert.equal(run.identity.visual, run.identity.username);
+    assert.equal(run.identity.leasedUserId, '11111111-2222-4333-8444-555555555555');
     assert.equal(run.identity.samePassword, true);
     assert.equal(run.identity.creationState, null);
   }
