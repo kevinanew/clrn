@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, test } from '../../helpers/diagnostic-test';
 import { expectBuildVersion } from '../../helpers/assertions';
 import { environment } from '../../helpers/environment';
@@ -93,4 +94,38 @@ test('AUTH-004：手机号登录选择国家区号并切换密码方式', /** �
     await (await unique(page, 'phone-number-input')).fill('2025550123');
     await expect(await unique(page, 'phone-number-input')).toHaveValue('2025550123');
   });
+});
+
+
+/**
+ * 测量两个可见元素在页面中的垂直间距。
+ * @param notice - Staging 提示及正式版链接。
+ * @param control - 登录表单控件。
+ */
+async function verticalGap(notice: Locator, control: Locator): Promise<number> {
+  const [noticeBox, controlBox] = await Promise.all([notice.boundingBox(), control.boundingBox()]);
+  if (!noticeBox || !controlBox) throw new Error('Staging 提示或登录控件缺少布局边界');
+  return noticeBox.y - (controlBox.y + controlBox.height);
+}
+
+test('AUTH-004：窄屏电话号码登录表单 Staging 提示不遮挡控件', /** 验证 320×568 游客私人房登录入口。
+ * @param root0 - 当前浏览器项目及需要的新页面与上下文。 */ async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, '本例验证触屏手机视口');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await prepareContext(context);
+  await openHall(page);
+  if (environment.expectedBuildSha) await expectBuildVersion(page, environment.stagingUrl);
+  await (await unique(page, 'personal-house-join')).tap();
+  await (await unique(page, 'sign-in-button')).tap();
+  const notice = await unique(page, 'switch-to-production-tip-container');
+  const layoutExpect = expect.configure({ soft: true });
+  for (const testId of ['sms-request-code-button', 'password-sign-in-button']) {
+    const control = await unique(page, testId);
+    await layoutExpect.poll(
+      /** 等待导航动画结束，检查 Staging 提示位于登录控件下方。 */ () => verticalGap(notice, control),
+      { message: `Staging 提示应位于 ${testId} 下方` },
+    ).toBeGreaterThanOrEqual(0);
+  }
+  await notice.scrollIntoViewIfNeeded();
+  await expect(notice).toBeVisible();
 });
