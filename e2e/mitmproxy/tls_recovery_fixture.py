@@ -1,5 +1,7 @@
 """隔离 TCP/TLS 与 HTTP/2 测试夹具，保留真实握手、证书验证和物理连接。"""
 
+import base64
+import hashlib
 import os
 from pathlib import Path
 import socket
@@ -239,3 +241,82 @@ def stop_proxy(process):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=5)
+
+
+def receive_headers(sock):
+    """读取真实 HTTP/1.1 握手头，保留已收到的剩余帧。"""
+    response = b''
+    while b'\r\n\r\n' not in response:
+        chunk = sock.recv(4096)
+        if not chunk:
+            raise OSError('WebSocket 握手提前关闭')
+        response += chunk
+    return response.split(b'\r\n\r\n', 1)
+
+
+class WebSocketOrigin:
+    """实际 TLS WebSocket 连接在正常静默后发送一个真实文本帧。"""
+
+    def __init__(self, cert, key, delay):
+        """初始化可信证书和独立 WebSocket 监听。"""
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.load_cert_chain(cert, key)
+        self.context.set_alpn_protocols(['http/1.1'])
+        self.listener = socket.socket()
+        self.listener.bind(('127.0.0.1', 0))
+        self.listener.listen(1)
+        self.port = self.listener.getsockname()[1]
+        self.delay = delay
+        self.closed = threading.Event()
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        """完成真实 RFC6455 握手后延迟发送本地文本帧。"""
+        try:
+            raw, _ = self.listener.accept()
+            with self.context.wrap_socket(raw, server_side=True) as tls:
+                tls.settimeout(20)
+                headers, _ = receive_headers(tls)
+                fields = dict(tuple(line.split(b':', 1)) for line in headers.split(b'\r\n')[1:] if b':' in line)
+                key = next(value.strip() for name, value in fields.items() if name.lower() == b'sec-websocket-key')
+                accept = base64.b64encode(hashlib.sha1(key + b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest())
+                tls.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '
+                            + accept + b'\r\n\r\n')
+                if not self.closed.wait(self.delay):
+                    tls.sendall(b'\x81\x02ok')
+                    self.closed.wait(0.3)
+        except (OSError, StopIteration):
+            pass
+
+    def close(self):
+        """回收本轮监听并唤醒等待中的 WebSocket 源站。"""
+        self.closed.set()
+        self.listener.close()
+        self.thread.join(timeout=2)
+
+
+def websocket_text(proxy_port, origin_port, ca_file):
+    """以真实 HTTPS 代理和 CA 校验完成 WebSocket，读取静默后的实际帧。"""
+    with socket.create_connection(('127.0.0.1', proxy_port), timeout=5) as raw:
+        raw.sendall(f'CONNECT localhost:{origin_port} HTTP/1.1\r\nHost: localhost:{origin_port}\r\n\r\n'.encode())
+        head, _ = receive_headers(raw)
+        assert head.startswith(b'HTTP/1.1 200')
+        context = ssl.create_default_context(cafile=str(ca_file))
+        context.set_alpn_protocols(['http/1.1'])
+        with context.wrap_socket(raw, server_hostname='localhost') as tls:
+            tls.settimeout(20)
+            key = base64.b64encode(os.urandom(16))
+            tls.sendall(b'GET /health-ws HTTP/1.1\r\nHost: localhost:' + str(origin_port).encode()
+                        + b'\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ' + key
+                        + b'\r\nSec-WebSocket-Version: 13\r\n\r\n')
+            headers, rest = receive_headers(tls)
+            assert b'101' in headers.split(b'\r\n')[0]
+            data = rest
+            while len(data) < 4:
+                chunk = tls.recv(4096)
+                if not chunk:
+                    return False
+                data += chunk
+            emit('并发 WebSocket：实际收到正常静默后的文本帧')
+            return data[:4] == b'\x81\x02ok'

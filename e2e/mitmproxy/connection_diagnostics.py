@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from mitmproxy import http
 from tls_connection_diagnostics import TlsConnections, tls_reason
+from tls_handshake_recovery import recovery_snapshot
 from account_connection_diagnostics import AccountConnections, RoomConnections, account_connection_fields, room_error_fields
 
 CONTROL_HOSTS = {'test-mitmproxy.invalid', 'fixtures-mitmproxy.invalid'}
@@ -283,8 +284,10 @@ class ConnectionDiagnostics:
             except Exception:
                 # 单个流已不可读时保留原事件与其他流，明确记录取证缺失。
                 unavailable += 1
-        events = [*self.events, *pending, *self.tls_connections.snapshot()]
-        return {'events': events[-5000:], 'dropped': self.dropped + self.tls_connections.dropped + unavailable + max(0, len(events) - 5000)}
+        recovery, recovery_dropped = recovery_snapshot()
+        events = [*self.events, *recovery, *pending, *self.tls_connections.snapshot()]
+        return {'events': events[-5000:], 'dropped': self.dropped + self.tls_connections.dropped + recovery_dropped
+                + unavailable + max(0, len(events) - 5000)}
 
     def pending_price_entry(self, flow):
         """保留运行中的请求，未观察到响应时不得推断终态或状态码。"""
