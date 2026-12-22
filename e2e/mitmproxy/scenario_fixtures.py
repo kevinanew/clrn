@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from mitmproxy import ctx, http
 from response_overrides import is_staging, patch_result
+from tls_handshake_recovery import TlsHandshakeRecovery
 
 CONTROL_HOST = 'fixtures-mitmproxy.invalid'
 DATA = Path(__file__).with_name('data')
@@ -400,4 +401,4 @@ class ScenarioFixtures:
         return {'ok': True, 'result': energy}
 
 
-addons = [ScenarioFixtures()]
+addons = [ScenarioFixtures(), TlsHandshakeRecovery()]
