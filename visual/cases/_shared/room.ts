@@ -1,15 +1,17 @@
 /** 真实建房及清理，保留建房操作与请求等待阶段。 */
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Page, Response } from '@playwright/test';
 import { expect as playwrightExpect } from '@playwright/test';
 const expect = playwrightExpect.configure({ timeout: 30_000 });
 import { canTopUpVisualAccount } from '../../test-account';
 import { readRequestJson, fetchRequestJson } from '../../src/support/requestJson';
 import { requestFailure, requestErrorSummary } from '../../src/support/requestError';
+import { safeDiagnosticReason } from '../../../scripts/request-failure.cjs';
 import { recordDiagnostic } from '../../src/support/connectionDiagnostics';
+import { prepareOrphanRoomRecovery, type Account } from '../../src/support/orphanRoomRecovery';
 import { readRoomCreationResponse } from '../../src/support/roomCreationFailure';
 
 export type RoomSession = { roomId: string; apiOrigin: string; authorization: string };
-export type Account = { userId: string; username: string; authorization: string };
+export type { Account } from '../../src/support/orphanRoomRecovery';
 const ROOM_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -97,6 +99,7 @@ export async function ensureRoomBalance(request: APIRequestContext, account: Acc
  * @param gameType - 待创建的私人房游戏类型。
  * @param optionalFeatures - 是否启用可选建房功能。
  * @param onSubmitting - 提交前保存代理边界，供调用方判断预检失败是否可以恢复。
+ * @param prepareRecovery - 在独占测试账号内准备安全回收。
  */
 export async function createPrivateGameRoom(
   page: Page,
@@ -104,6 +107,7 @@ export async function createPrivateGameRoom(
   gameType: 'texas_react_native' | 'zhajinhua',
   optionalFeatures = false,
   onSubmitting?: () => Promise<void>,
+  prepareRecovery = prepareOrphanRoomRecovery,
 ): Promise<RoomSession> {
   recordDiagnostic(page, '检查建房账号及余额');
   const account = await visualAccount(page);
@@ -119,6 +123,7 @@ export async function createPrivateGameRoom(
     await page.locator('[data-testid="advanced-options-button"]:visible').last().click();
     await page.locator('[data-testid="BlindsEnableFlipSwitch"]:visible').last().click();
   }
+  const recover = await prepareRecovery(account, gameType);
   await onSubmitting?.();
   recordDiagnostic(page, '提交建房并等待响应', { method: 'POST', path: '/v3/pay_action/do', timeoutMs: 60_000 });
   const responsePromise = page.waitForResponse(/** 匹配POST `/v3/pay_action/do` 的响应，避免捕获其他请求。
@@ -132,17 +137,48 @@ export async function createPrivateGameRoom(
     .click().then(/** 将异步结果转换为`null`，供后续步骤使用。 */ () => null, /** 将异步结果转换为`error as Error`，供后续步骤使用。
  * @param error - 当前操作抛出的错误。 */ error => error as Error);
   const result = await responsePromise;
-  if ('error' in result) throw new Error(requestErrorSummary(result.error, 'room-create'));
-  const response = result.response;
-  const body = await readRoomCreationResponse(page, response);
-  const roomId = body?.result?.room_id;
-  if (!ROOM_ID_PATTERN.test(roomId || '')) {
-    throw requestFailure('room-create', 'invalid-response', response.status());
+  if ('error' in result) {
+    await recoverOrphanRoom(page, recover);
+    throw new Error(requestErrorSummary(result.error, 'room-create'));
   }
+  const response = result.response;
+  const roomId = await readCreatedRoomId(page, response).catch(/** 保留创建响应失败，并在独占账号中核对遗留房。
+ * @param error - 原始创建错误。 */ async error => {
+    await recoverOrphanRoom(page, recover);
+    throw error;
+  });
   const room = { roomId, apiOrigin: new URL(response.url()).origin, authorization: account.authorization };
   onCreated(room);
   if (clickError) throw requestFailure('room-create', 'request-failed', response.status());
   return room;
+}
+
+
+/** 只有可靠的创建响应 UUID 才能登记成功。
+ * @param page - 提交建房的页面。
+ * @param response - 实际收到的响应。
+ */
+async function readCreatedRoomId(page: Page, response: Response): Promise<string> {
+  const body = await readRoomCreationResponse(page, response);
+  const roomId = body?.result?.room_id;
+  if (!ROOM_ID_PATTERN.test(roomId || '')) throw requestFailure('room-create', 'invalid-response', response.status());
+  return roomId;
+}
+
+/** 回收结果作为独立诊断记录，始终由上层保留真实建房失败。
+ * @param page - 提交建房的页面。
+ * @param recover - 本次提交前已经确认空房时才存在的回收能力。
+ */
+async function recoverOrphanRoom(page: Page, recover?: () => Promise<void>): Promise<void> {
+  if (!recover) return;
+  try {
+    await recover();
+    recordDiagnostic(page, '建房失败后的独占账号房间回收核对完成');
+  } catch (error) {
+    const reason = safeDiagnosticReason(error);
+    recordDiagnostic(page, '建房失败后的独占账号房间回收核对失败', { reason });
+    console.warn(reason);
+  }
 }
 
 /**

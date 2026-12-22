@@ -1,0 +1,14 @@
+<button data-testid="create-game-button" onclick="document.querySelector('#game').hidden=false">Create</button>
+<button hidden id="game" data-testid="game-type-button-texas_react_native"
+  onclick="this.hidden=true;document.querySelector('#form').hidden=false">Texas</button>
+<div hidden id="form" data-testid="base-create-room-screen">
+  <input data-testid="room-name-input">
+  <button data-testid="creat-room-button" onclick="fetch('/v3/pay_action/do',{method:'POST'}).catch(()=>{})">Start</button>
+</div>
+<script>
+  localStorage.setItem('save.user.origin.data.from.server.key', JSON.stringify({
+    user_id: '11111111-2222-4333-8444-555555555555',
+    username: 'isolated-test-account',
+    api_token: { token_type: 'Bearer', access_token: 'fixture-only' }
+  }));
+</script>
