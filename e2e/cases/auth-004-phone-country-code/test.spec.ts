@@ -1,6 +1,4 @@
 import type { Locator } from '@playwright/test';
-import { expectBuildVersion } from '../../helpers/assertions';
-import { environment } from '../../helpers/environment';
 import { expect, test } from '../../helpers/diagnostic-test';
 import { expectBuildVersion } from '../../helpers/assertions';
 import { environment } from '../../helpers/environment';
