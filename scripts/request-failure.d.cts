@@ -15,3 +15,9 @@ export function requestFailureReason(error: unknown): string;
  * @param value - 原始异常或消息。
  */
 export function safeDiagnosticReason(value: unknown): string;
+
+/**
+ * 根据浏览器报告的已知错误类型区分失败原因。
+ * @param value - 浏览器请求失败类型。
+ */
+export function browserFailureReason(value: string | undefined): string;
