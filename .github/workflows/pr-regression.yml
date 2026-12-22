@@ -1,0 +1,106 @@
+name: H5 PR 按变更回归
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: h5-pr-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: 识别 PR 测试范围
+    runs-on: ubuntu-latest
+    outputs:
+      tasks: ${{ steps.plan.outputs.tasks }}
+      full: ${{ steps.plan.outputs.full }}
+      deleted: ${{ steps.plan.outputs.deleted }}
+      visual_suites: ${{ steps.plan.outputs.visual_suites }}
+      animation_suites: ${{ steps.plan.outputs.animation_suites }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.0'
+      - name: 查询受影响的 Turborepo 任务
+        id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.sha }}
+          TURBO_TELEMETRY_DISABLED: '1'
+        run: |
+          version=$(node -p "require('./package.json').devDependencies.turbo")
+          plan=$(npm exec --yes --package="turbo@$version" -- turbo query affected --tasks --base "$BASE" --head "$HEAD")
+          echo "$plan"
+          tasks=$(jq -ec '[.data.affectedTasks.items[].name] | unique' <<< "$plan")
+          expected=$(jq '.tasks | length' turbo.json)
+          {
+            echo "tasks=$tasks"
+            echo "full=$(jq -c --argjson expected "$expected" 'length == $expected' <<< "$tasks")"
+            echo "visual_suites=$(jq -c '[.[] | select(startswith("ci:visual:")) | split(":")[-1]] | if length == 3 then ["all"] else . end' <<< "$tasks")"
+            echo "animation_suites=$(jq -c '[.[] | select(startswith("ci:animations:")) | split(":")[-1]] | if length == 3 then ["all"] else . end' <<< "$tasks")"
+            deleted=$(git diff --name-only --no-renames --diff-filter=D "$BASE" "$HEAD")
+            if [ -n "$deleted" ]; then echo "deleted=true"; else echo "deleted=false"; fi
+          } >> "$GITHUB_OUTPUT"
+
+  e2e:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.tasks), 'ci:e2e')
+    uses: ./.github/workflows/e2e.yml
+    with:
+      expected_application_commit: ''
+      test_base: ${{ needs.changes.outputs.full != 'true' && needs.changes.outputs.deleted != 'true' && github.event.pull_request.base.sha || '' }}
+    secrets: inherit
+
+  functional:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.tasks), 'ci:functional')
+    uses: ./.github/workflows/functional.yml
+    with:
+      expected_application_commit: ''
+      test_base: ${{ needs.changes.outputs.full != 'true' && needs.changes.outputs.deleted != 'true' && !contains(fromJSON(needs.changes.outputs.tasks), 'ci:functional:manual') && github.event.pull_request.base.sha || '' }}
+    secrets: inherit
+
+  interactions:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.tasks), 'ci:interactions') || contains(fromJSON(needs.changes.outputs.tasks), 'ci:interactions:wide') || contains(fromJSON(needs.changes.outputs.tasks), 'ci:freshchat')
+    uses: ./.github/workflows/interactions.yml
+    with:
+      expected_application_commit: ''
+      test_base: ${{ needs.changes.outputs.full != 'true' && needs.changes.outputs.deleted != 'true' && !contains(fromJSON(needs.changes.outputs.tasks), 'ci:interactions:wide') && github.event.pull_request.base.sha || '' }}
+      run_interactions: ${{ contains(fromJSON(needs.changes.outputs.tasks), 'ci:interactions') || contains(fromJSON(needs.changes.outputs.tasks), 'ci:interactions:wide') }}
+      run_freshchat: ${{ contains(fromJSON(needs.changes.outputs.tasks), 'ci:freshchat') || contains(fromJSON(needs.changes.outputs.tasks), 'ci:interactions:wide') }}
+    secrets: inherit
+
+  visual:
+    needs: changes
+    if: needs.changes.outputs.visual_suites != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.changes.outputs.visual_suites) }}
+    uses: ./.github/workflows/visual.yml
+    with:
+      expected_application_commit: ''
+      suite: ${{ matrix.suite }}
+    secrets: inherit
+
+  animations:
+    needs: changes
+    if: needs.changes.outputs.animation_suites != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.changes.outputs.animation_suites) }}
+    uses: ./.github/workflows/animations.yml
+    with:
+      expected_application_commit: ''
+      suite: ${{ matrix.suite }}
+    secrets: inherit

@@ -303,19 +303,20 @@ test('所有发布调用固定记录和检出提交，各套件执行前准备 R
   }
 });
 
-test('正常 PR 和 master 文档 push 不按路径免除五组回归', /** 检查触发入口及 master 协调唯一性。 */ async () => {
+test('PR 按 Turborepo 任务范围触发，master 保留全量及每日验收入口', /** 检查触发入口及 master 协调唯一性。 */ async () => {
   const parent = await readFile(new URL('../.github/workflows/staging-deployment.yml', import.meta.url), 'utf8');
-  assert.match(parent, /\non:\n {2}push:\n {4}branches: \[master\]\n\n/);
+  const pr = await readFile(new URL('../.github/workflows/pr-regression.yml', import.meta.url), 'utf8');
+  assert.match(parent, /\non:\n {2}push:\n {4}branches: \[master\]/);
+  assert.match(parent, /\n {2}workflow_dispatch:\n {2}schedule:/);
+  assert.match(parent, /uses: \.\/\.github\/workflows\/lint.yml/);
+  assert.match(parent, /uses: \.\/\.github\/workflows\/account-tools.yml/);
+  assert.match(pr, /\non:\n {2}pull_request:\n/);
+  assert.match(pr, /turbo query affected --tasks/);
   for (const name of ['e2e', 'functional', 'interactions', 'visual', 'animations']) {
     const workflow = await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
     const triggers = workflow.split('  workflow_call:')[0];
-    assert.match(triggers, /\n {2}pull_request:\n/);
-    assert.doesNotMatch(triggers, /paths(?:-ignore)?:/);
-    if (['e2e', 'functional', 'interactions'].includes(name)) {
-      assert.match(triggers, /\n {2}push:\n {4}branches: \['\*\*', '!master'\]\n/);
-    } else {
-      assert.doesNotMatch(triggers, /\n {2}push:/);
-    }
+    assert.doesNotMatch(triggers, /\n {2}(pull_request|push):/);
     assert.equal(parent.split(`uses: ./.github/workflows/${name}.yml`).length - 1, 1);
+    assert.equal(pr.split(`uses: ./.github/workflows/${name}.yml`).length - 1, 1);
   }
 });

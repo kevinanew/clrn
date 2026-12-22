@@ -1,0 +1,99 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "futureFlags": {
+    "affectedUsingTaskInputs": true
+  },
+  "globalDependencies": [
+    "**/*",
+    "!**/*.md",
+    "!docs/**",
+    "!**/*.test.{ts,mts,cts,js,mjs,cjs}",
+    "!e2e/*.spec.ts",
+    "!e2e/cases/*-*/**/test.spec.ts",
+    "!e2e/interactions/**",
+    "!visual/cases/{account,auth,club,game-record,hall,help,launch,message,private-room,wallet,texas-holdem,zhajinhua}/snapshots/**",
+    "!visual/animations/{ambient,application,dialogs,search-prompt,skeleton,slot,slotPopups,texas,zhajinhua}.spec.ts",
+    "!visual/animations/snapshots/**"
+  ],
+  "tasks": {
+    "//#ci:e2e": {
+      "inputs": [
+        "e2e/*.spec.ts"
+      ],
+      "cache": false
+    },
+    "//#ci:functional": {
+      "inputs": [
+        "e2e/cases/*-*/**/test.spec.ts"
+      ],
+      "cache": false
+    },
+    "//#ci:functional:manual": {
+      "inputs": [
+        "e2e/cases/{auth-007-auto-registration,club-001-create,club-002-create-and-dismiss-game,club-004-member-management,club-005-join-approval-invite,private-001-create-and-dismiss,private-003-join-created-room}/**/test.spec.ts"
+      ],
+      "cache": false
+    },
+    "//#ci:interactions": {
+      "inputs": [
+        "e2e/interactions/**/*.spec.ts",
+        "!e2e/interactions/freshchat.spec.ts"
+      ],
+      "cache": false
+    },
+    "//#ci:interactions:wide": {
+      "inputs": [
+        "e2e/interactions/**",
+        "!**/*.spec.ts",
+        "!**/*.md",
+        "!**/*.test.{ts,mts,cts,js,mjs,cjs}"
+      ],
+      "cache": false
+    },
+    "//#ci:freshchat": {
+      "inputs": [
+        "e2e/interactions/freshchat.spec.ts"
+      ],
+      "cache": false
+    },
+    "//#ci:visual:app": {
+      "inputs": [
+        "visual/cases/{account,auth,club,game-record,hall,help,launch,message,private-room,wallet}/snapshots/**"
+      ],
+      "cache": false
+    },
+    "//#ci:visual:texas": {
+      "inputs": [
+        "visual/cases/texas-holdem/snapshots/**"
+      ],
+      "cache": false
+    },
+    "//#ci:visual:zhajinhua": {
+      "inputs": [
+        "visual/cases/zhajinhua/snapshots/**"
+      ],
+      "cache": false
+    },
+    "//#ci:animations:app": {
+      "inputs": [
+        "visual/animations/{ambient,application,dialogs,search-prompt,skeleton,slot,slotPopups}.spec.ts",
+        "visual/animations/snapshots/**"
+      ],
+      "cache": false
+    },
+    "//#ci:animations:texas": {
+      "inputs": [
+        "visual/animations/texas.spec.ts",
+        "visual/animations/snapshots/**"
+      ],
+      "cache": false
+    },
+    "//#ci:animations:zhajinhua": {
+      "inputs": [
+        "visual/animations/zhajinhua.spec.ts",
+        "visual/animations/snapshots/**"
+      ],
+      "cache": false
+    }
+  }
+}

@@ -22,7 +22,19 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p visual/tsconfig.json --noEmit",
     "lint:architecture": "node scripts/quality.mjs architecture",
     "lint:duplication": "node scripts/quality.mjs duplication",
-    "quality:report": "node scripts/quality.mjs report"
+    "quality:report": "node scripts/quality.mjs report",
+    "ci:e2e": "npm --prefix e2e test",
+    "ci:functional": "npm --prefix e2e run test:functional:existing",
+    "ci:functional:manual": "npm run ci:functional",
+    "ci:interactions": "npm --prefix e2e run test:interactions",
+    "ci:interactions:wide": "npm run ci:interactions",
+    "ci:freshchat": "npm --prefix e2e run test:freshchat",
+    "ci:visual:app": "npm --prefix visual run test:app",
+    "ci:visual:texas": "npm --prefix visual run test:texas",
+    "ci:visual:zhajinhua": "npm --prefix visual run test:zhajinhua",
+    "ci:animations:app": "VISUAL_SUITE=app npm --prefix visual run test:animations:ci",
+    "ci:animations:texas": "VISUAL_SUITE=texas npm --prefix visual run test:animations:ci",
+    "ci:animations:zhajinhua": "VISUAL_SUITE=zhajinhua npm --prefix visual run test:animations:ci"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -40,7 +52,9 @@
     "pixelmatch": "5.3.0",
     "pngjs": "7.0.0",
     "tsx": "4.20.3",
+    "turbo": "2.11.17",
     "typescript": "5.9.3",
     "typescript-eslint": "8.71.1"
-  }
+  },
+  "packageManager": "npm@11.9.0"
 }

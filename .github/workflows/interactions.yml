@@ -3,11 +3,18 @@ name: H5 交互与 Freshchat 回归
 
 # 使用 100 个 Web 专用账号的新凭据，保留账号并发锁并兼容旧分支继续运行。
 on:
-  pull_request:
-  push:
-    branches: ['**', '!master']
   workflow_call:
     inputs:
+      test_base:
+        description: 可选的 PR 比较基准，仅运行变更相关的 Playwright 测试
+        required: false
+        type: string
+      run_interactions:
+        type: boolean
+        default: true
+      run_freshchat:
+        type: boolean
+        default: true
       release_record:
         description: 本轮固定的 Release 发布记录
         required: false
@@ -62,6 +69,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.test_base && '2' || '1' }}
       - name: 准备本任务独占账号及金币余额
         working-directory: .
         env:
@@ -88,8 +96,17 @@ jobs:
           expected-application-commit: ${{ inputs.expected_application_commit || '' }}
           github-token: ${{ github.token }}
       - name: 运行桌面与触屏交互
-        run: node ../scripts/with-release-web-server.mjs npm run test:interactions -- --grep-invert Freshchat
+        if: github.event_name == 'workflow_dispatch' || inputs.run_interactions
+        env:
+          TEST_BASE: ${{ inputs.test_base }}
+        run: |
+          if [ -n "$TEST_BASE" ]; then
+            node ../scripts/with-release-web-server.mjs npm run test:interactions -- --grep-invert Freshchat --only-changed="$TEST_BASE"
+          else
+            node ../scripts/with-release-web-server.mjs npm run test:interactions -- --grep-invert Freshchat
+          fi
       - name: 运行真实 Freshchat 客服
+        if: github.event_name == 'workflow_dispatch' || inputs.run_freshchat
         run: node ../scripts/with-release-web-server.mjs npm run test:freshchat
       - name: 上传失败报告
         if: failure()
