@@ -3,14 +3,14 @@ name: H5 Release 构建验证
 
 on:
   schedule:
-    - cron: '17 19 * * *' # 马尼拉时间每日 03:17
+    - cron: '17 */4 * * *' # 马尼拉时间每四小时一次
   workflow_dispatch:
 
 permissions:
   actions: write
 
 concurrency:
-  group: h5-daily-dispatch-master
+  group: h5-window-dispatch-master
   cancel-in-progress: false
 
 jobs:
@@ -23,4 +23,5 @@ jobs:
       - name: 调用 master 的完整回归
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run staging-deployment.yml --repo "$GITHUB_REPOSITORY" --ref master
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
+        run: gh workflow run staging-deployment.yml --repo "$GITHUB_REPOSITORY" --ref master -f scheduled="$SCHEDULED"
