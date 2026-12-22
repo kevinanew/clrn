@@ -1,7 +1,6 @@
 import { expect, test } from '../../../helpers/diagnostic-test';
-import { expectBuildVersion } from '../../../helpers/assertions';
-import { environment } from '../../../helpers/environment';
-import { openHall, unique } from '../../_shared/page';
+import { unique } from '../../_shared/page';
+import { openLocalizedDownloadHelp } from '../localized-help';
 
 const localizedSteps = [
   { language: "pt", steps: [
@@ -52,13 +51,7 @@ for (const { language, steps } of localizedSteps) {
   test(`SETTINGS-004：Android下载帮助正文与语言一致 ${language}`, /** 从独立游客移动页面打开教程，核验四条 Android 安装教程。
    * @param fixtures - 测试浏览器页面、上下文和设备参数。 */ async ({ page, context, isMobile }) => {
     test.skip(!isMobile, '使用缺陷复现的手机视口');
-    await page.setViewportSize({ width: 320, height: 568 });
-    await context.addInitScript(/** 为新游客会话初始化选定语言。
-     * @param code - 当前测试语言代码。 */ code => localStorage.setItem('app.language.code.key', code), language);
-    await openHall(page);
-    if (environment.expectedBuildSha) await expectBuildVersion(page, environment.stagingUrl);
-    await (await unique(page, 'settings-tab')).click();
-    await (await unique(page, 'download-help')).click();
+    await openLocalizedDownloadHelp(page, context, language);
     await (await unique(page, 'android-button')).click();
     await expect(await unique(page, 'download-android-help-view')).toHaveText(steps.join(' '), { useInnerText: true });
   });
