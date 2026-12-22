@@ -151,6 +151,29 @@ jobs:
           release-record: ${{ inputs.release_record || '' }}
           expected-application-commit: ${{ inputs.expected_application_commit || '' }}
           github-token: ${{ github.token }}
+      - name: 确认候选 CI 出口（只读健康探测）
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'diagnostic/tls-observe-')
+        env:
+          OBSERVATION_PART: ${{ matrix.part }}
+        run: |
+          node --input-type=module <<'NODE'
+          const prefix = process.env.GITHUB_REF_NAME?.match(/^diagnostic\/tls-observe-([a-f0-9]{32})$/)?.[1];
+          if (!/^[a-f0-9]{32}$/.test(prefix)) throw new Error('诊断标记格式错误');
+          const part = process.env.OBSERVATION_PART;
+          const marker = `${prefix}-${process.env.GITHUB_RUN_ID}-${part}`;
+          const nodes = ['68.kr', '67.hk-sn', '65.jp-tokyo'];
+          await Promise.all(nodes.map(async (node) => {
+            const url = `https://${node}.api.staging.laiwan.shafayouxi.com/node/v1/status?clrn_probe=${marker}`;
+            try {
+              const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+              console.log(`候选健康探测 ${node}: HTTP ${response.status}`);
+              await response.body?.cancel();
+            } catch {
+              console.log(`候选健康探测 ${node}: unavailable`);
+            }
+          }));
+          if (part === 'table') await new Promise(resolve => setTimeout(resolve, 20000));
+          NODE
       - name: 生成本轮候选基准
         if: inputs.update_snapshots == true
         working-directory: visual
