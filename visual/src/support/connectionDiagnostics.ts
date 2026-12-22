@@ -65,7 +65,7 @@ export async function installConnectionDiagnostics(context: DiagnosticContext, p
   proxy: DiagnosticProxy = {}) {
   const recorder = new DiagnosticRecorder();
   recordings.set(page, recorder);
-  const requests = new Map<DiagnosticRequest, { requestId: string; node: string; path: string; operation: string; method: string; start: number; status?: number }>();
+  const requests = new Map<DiagnosticRequest, { requestId: string; node: string; path: string; operation: string; method: string; start: number; status?: number; requestKind?: string; preflightAssociation?: string }>();
   const pendingMetadata = new Set<Promise<unknown>>();
   let sequence = 0;
   let applicationEvents = 0;
@@ -82,9 +82,10 @@ export async function installConnectionDiagnostics(context: DiagnosticContext, p
   page.on('request', /** 为页面请求分配标识，记录脱敏节点、路径与开始时间。
  * @param request - 当前发出的接口请求。 */ request => {
     const url = new URL(request.url());
-    const entry = { requestId: `http-${++sequence}`, node: diagnosticNode(url.origin), path: /^(xhr|fetch|document)$/.test(request.resourceType()) ? url.pathname : '',
+    const price = browserPriceObservation(url.pathname, request.method());
+    const entry = { requestId: `http-${++sequence}`, node: diagnosticNode(url.origin), path: price.requestKind || /^(xhr|fetch|document)$/.test(request.resourceType()) ? url.pathname : '',
       operation: /^(xhr|fetch)$/.test(request.resourceType()) ? 'browser-api-request' : 'browser-resource-read',
-      method: request.method(), start: Date.now() };
+      method: request.method(), start: Date.now(), ...price };
     requests.set(request, entry);
     recorder.record('http.start', { ...entry, status: 'unavailable', response: 'not-received' });
   });
@@ -179,6 +180,17 @@ export async function installConnectionDiagnostics(context: DiagnosticContext, p
  * @param errorText - 浏览器报告的错误类型。
  */
 function failedReadReason(path: string, method: string, errorText: string | undefined): string {
-  if (path === '/v3/pay_action/batch/price' && method === 'POST') return browserFailureReason(errorText);
+  if (browserPriceObservation(path, method).requestKind) return browserFailureReason(errorText);
   return errorText || 'unknown';
+}
+
+/**
+ * 浏览器启动逻辑 POST 不证明它已通过预检；代理事件有独立编号。
+ * @param path - 浏览器实际请求路径。
+ * @param method - 浏览器实际请求方法。
+ */
+function browserPriceObservation(path: string, method: string): { requestKind?: string; preflightAssociation?: string } {
+  if (path !== '/v3/pay_action/batch/price') return {};
+  const kind = new Map([['POST', 'browser-logical-post'], ['OPTIONS', 'browser-options']]).get(method);
+  return kind ? { requestKind: kind, preflightAssociation: 'unknown' } : {};
 }
