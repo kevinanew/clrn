@@ -1,18 +1,13 @@
-import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../../helpers/diagnostic-test';
-import { openHall, prepareContext, unique } from '../../_shared/page';
+import { unique } from '../../_shared/page';
+import { openKeyboardCountrySelector, tabToCountryControl } from '../keyboard';
 
 test('AUTH-004：国家地区选择器入口键盘空格和回车激活', /** 验证手机号登录的国家地区选择器入口能通过键盘打开列表。
  * @param root0 - 当前调用提供的页面、账号或其他夹具。 */ async ({ page, context }) => {
-  await prepareContext(context);
-  await openHall(page);
-  await (await unique(page, 'hall-sign-in-button')).click();
-  await (await unique(page, 'sign-in-button')).click();
-  const selector = await unique(page, 'country-code-selector');
-  await expect(selector).toContainText(/\+\d+/);
+  const selector = await openKeyboardCountrySelector(page, context);
   await test.step('使用 Tab 聚焦，空格和回车分别打开列表', /** 验证真实键盘操作与按钮角色。 */ async () => {
     for (const key of ['Space', 'Enter']) {
-      await tabToCountrySelector(page, selector);
+      await tabToCountryControl(page, selector);
       await page.keyboard.press(key);
       const list = await unique(page, 'pick-country-code-container');
       await expect(list).toBeVisible();
@@ -22,15 +17,3 @@ test('AUTH-004：国家地区选择器入口键盘空格和回车激活', /** �
     }
   });
 });
-
-/** 使用 Tab 找到国家地区选择器入口。
- * @param page - 真实 H5 浏览器页面。
- * @param selector - 待聚焦的国家地区选择器入口。
- */
-async function tabToCountrySelector(page: Page, selector: Locator): Promise<void> {
-  for (let index = 0; index < 40 && !await selector.evaluate(/** 判断真实键盘焦点。
-   * @param element - 国家地区选择器入口。 */ element => element === document.activeElement); index += 1) {
-    await page.keyboard.press('Tab');
-  }
-  await expect(selector).toBeFocused();
-}
