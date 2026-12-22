@@ -289,7 +289,7 @@ test('Release 就绪探测期间取消不会启动测试命令或误报成功', 
 
 test('所有发布调用固定记录和检出提交，各套件执行前准备 Release 并包装浏览器命令', /** 验证所有发布调用固定记录和检出提交，各套件执行前准备 Release 并包装浏览器命令。 */ async () => {
   const parent = await readFile(new URL('../.github/workflows/staging-deployment.yml', import.meta.url), 'utf8');
-  assert.match(parent, /cancel-in-progress: false\n {2}queue: max/);
+  assert.match(parent, /cancel-in-progress: false\n {2}queue: single/);
   assert.equal(parent.split('release_record: ${{ needs.deployment.outputs.release_record }}').length - 1, 5);
   for (const name of ['e2e', 'functional', 'interactions', 'visual', 'animations']) {
     const workflow = await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
@@ -303,11 +303,14 @@ test('所有发布调用固定记录和检出提交，各套件执行前准备 R
   }
 });
 
-test('PR 按变更范围触发，master 保留全量及每日验收入口', /** 检查触发入口及 master 协调唯一性。 */ async () => {
+test('PR 按变更范围触发，master 定时按提交去重并保留手动全量', /** 检查触发入口及 master 协调唯一性。 */ async () => {
   const parent = await readFile(new URL('../.github/workflows/staging-deployment.yml', import.meta.url), 'utf8');
   const pr = await readFile(new URL('../.github/workflows/pr-regression.yml', import.meta.url), 'utf8');
-  assert.match(parent, /\non:\n {2}push:\n {4}branches: \[master\]/);
-  assert.match(parent, /\n {2}workflow_dispatch:\n {2}schedule:/);
+  assert.match(parent, /\non:\n {2}workflow_dispatch:\n {4}inputs:\n {6}scheduled:/);
+  assert.doesNotMatch(parent, /\n {2}(push|schedule):/);
+  assert.match(parent, /head_sha=\$GITHUB_SHA/);
+  assert.match(parent, /最新的待执行回归/);
+  assert.equal(parent.split("if: needs.plan.outputs.run_full == 'true'").length - 1, 3);
   assert.match(parent, /uses: \.\/\.github\/workflows\/lint.yml/);
   assert.match(parent, /uses: \.\/\.github\/workflows\/account-tools.yml/);
   assert.match(pr, /\non:\n {2}pull_request:\n/);
