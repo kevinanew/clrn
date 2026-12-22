@@ -3,6 +3,7 @@ import { waitForStaleRead } from './readinessTestHelpers';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium, expect, type Route, type Browser, type Page } from '@playwright/test';
+import { browserFailureReason } from '../../scripts/request-failure.cjs';
 import { openRenewPopup } from './renewReadiness';
 import { press } from './appSession';
 
@@ -47,17 +48,26 @@ async function prepareRenewPage(page: Page): Promise<number> {
   return page.evaluate(/** 在页面中读取`Date.now()`，供测试判断当前界面状态。 */ () => Date.now());
 }
 
-test('续时等待两项新读取，隔离旧响应，连接中断仅恢复一次', /** 验证续时等待两项新读取，隔离旧响应，连接中断仅恢复一次。
- * @param context - 当前浏览器或测试上下文。 */ async context => {
-  const page = await browser.newPage();
-  context.after(/** 用例结束后关闭本轮续时测试页面。 */ () => page.close());
-  const pending = new Map<string, Route>();
+/**
+ * 使用统一的离线浏览器路由捕获续时读取供验证。
+ * @param page - 当前测试页面。
+ * @param pending - 本轮挂起读取。
+ */
+async function routeRenewReads(page: Page, pending: Map<string, Route>): Promise<void> {
   await page.route(`${origin}/**`, /** 提供续时测试页面，并挂起价格与钱包读取以控制响应顺序。
  * @param route - 当前拦截的网络请求。 */ route => {
     if (new URL(route.request().url()).pathname === '/') return route.fulfill({ contentType: 'text/html', body: markup });
     assert.ok(['POST', 'PUT'].includes(route.request().method()), '续时只应发出价格和钱包读取');
     pending.set(route.request().method(), route);
   });
+}
+
+test('续时等待两项新读取，隔离旧响应，连接中断仅恢复一次', /** 验证续时等待两项新读取，隔离旧响应，连接中断仅恢复一次。
+ * @param context - 当前浏览器或测试上下文。 */ async context => {
+  const page = await browser.newPage();
+  context.after(/** 用例结束后关闭本轮续时测试页面。 */ () => page.close());
+  const pending = new Map<string, Route>();
+  await routeRenewReads(page, pending);
   const before = await prepareRenewPage(page);
   await page.evaluate(/** 发起旧价格请求，验证本次打开续时弹层不会借用旧响应。 */ () => {
     void fetch('/v3/pay_action/batch/price', { method: 'POST' }).then(/** 标记旧价格请求已完成，供请求归属断言使用。 */ () => {
@@ -167,10 +177,11 @@ async function releaseStaleRenew(page: Page, stale: Route, ready: () => boolean)
 /**
  * 中断当前两项读取。
  * @param pending - 本轮挂起的读取。
+ * @param error - 浏览器注入的失败类型。
  */
-async function abortRenewReads(pending: Map<string, Route>): Promise<void> {
+async function abortRenewReads(pending: Map<string, Route>, error = 'connectionreset'): Promise<void> {
   await Promise.all([...pending.values()].map(/** 中断真实网络读取。
-   * @param route - 当前路由。 */ route => route.abort('connectionreset')));
+   * @param route - 当前路由。 */ route => route.abort(error)));
 }
 
 /**
@@ -287,3 +298,27 @@ function failBusinessRead(route: Route, mode: string): Promise<void> {
   if (mode === 'business') return route.fulfill({ json: { ok: false, message: '不得传播的响应正文' } });
   return route.fulfill({ body: '不得传播的响应正文' });
 }
+
+test('续时诊断区分取消、超时、连接错误以及未知原因', /** 验证真实浏览器报告的失败值，不读取异常中的任意文本。 */ async () => {
+  const cases = [['aborted', 'aborted'], ['timedout', 'timeout'], ['connectionreset', 'connection-failed'],
+    ['failed', 'request-failed']];
+  const page = await browser.newPage();
+  try {
+    const pending = new Map<string, Route>();
+    await routeRenewReads(page, pending);
+    await page.goto(origin);
+    for (const [error, reason] of cases) {
+      const failed = page.waitForEvent('requestfailed');
+      const fetchResult = page.evaluate(/** 发起价格请求并保留浏览器自身的失败事件。 */ async () => {
+        await fetch('/v3/pay_action/batch/price', { method: 'POST' }).catch(/** 浏览器失败由请求事件独立核对。 */ () => {});
+      });
+      await expect.poll(/** 等待真实价格请求到达离线路由。 */ () => pending.has('POST')).toBe(true);
+      await abortRenewReads(pending, error);
+      const request = await failed;
+      await fetchResult;
+      assert.equal(browserFailureReason(request.failure()?.errorText), reason);
+      pending.clear();
+    }
+    assert.equal(browserFailureReason('net::ERR_ABORTED private-secret'), 'request-failed');
+  } finally { await page.close(); }
+});
