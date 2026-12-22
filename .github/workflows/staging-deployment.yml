@@ -1,9 +1,9 @@
-# GitHub schedules only the default branch. Dispatch the actual master workflow.
+# GitHub 定时任务只在默认分支运行，此入口负责调度实际 master 全量回归。
 name: H5 Release 构建验证
 
 on:
   schedule:
-    - cron: '17 19 * * *' # 每日 03:17 Manila
+    - cron: '17 19 * * *' # 马尼拉时间每日 03:17
   workflow_dispatch:
 
 permissions:
