@@ -2,26 +2,68 @@
 name: H5 Release 构建验证
 
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
-  schedule:
-    - cron: '17 19 * * *' # 马尼拉时间每日 03:17（master 成为默认分支时直接生效）
+    inputs:
+      scheduled:
+        description: 定时窗口触发，仅在当前提交未执行过全量时运行；手动触发默认强制全量。
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
-# 每次 master push、手动和每日定时运行均协调五组全量回归。
-# 保留每次运行，账号并发锁继续由各套件管理。
+# 每四小时由 main 的定时入口调度 master；手动触发可强制全量。
+# 保留正在运行的回归，只保留最新的待执行回归，避免积压旧版本。
 concurrency:
   group: h5-staging-deployment
   cancel-in-progress: false
-  queue: max
+  queue: single
 
 jobs:
+  plan:
+    name: 判断本轮是否需要全量回归
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      run_full: ${{ steps.check.outputs.run_full }}
+    steps:
+      - name: 核对 master 提交与已执行全量
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULED: ${{ inputs.scheduled }}
+        shell: bash
+        run: |
+          if [[ "$SCHEDULED" != true ]]; then
+            echo "run_full=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "本轮排队提交已被更新的 master 覆盖，下一窗口检查最新提交。"
+            echo "run_full=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          history=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows/staging-deployment.yml/runs?branch=master&head_sha=$GITHUB_SHA&per_page=100")
+          completed=$(jq -r --arg current "$GITHUB_RUN_ID" '[.[].workflow_runs[] | select((.id | tostring) != $current and .status == "completed" and .conclusion != "cancelled")] | .[].id' <<< "$history")
+          while IFS= read -r run_id; do
+            if [[ -z "$run_id" ]]; then continue; fi
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")
+            if jq -e 'any(.jobs[]; .name == "确认 Release 版本" and .status == "completed" and .conclusion != "skipped" and .conclusion != "cancelled")' <<< "$jobs" > /dev/null; then
+              echo "当前 master 已实际启动过全量回归（$run_id），本窗口没有新提交，不重复执行。失败项由 CI 修复流程处理。"
+              echo "run_full=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done <<< "$completed"
+
+          echo "run_full=true" >> "$GITHUB_OUTPUT"
   deployment:
     name: 确认 Release 版本
-    if: github.ref == 'refs/heads/master'
+    needs: plan
+    if: needs.plan.outputs.run_full == 'true'
     runs-on: ubuntu-latest
     outputs:
       application_commit: ${{ steps.record.outputs.application_commit }}
@@ -77,8 +119,10 @@ jobs:
       release_record: ${{ needs.deployment.outputs.release_record }}
     secrets: inherit
   lint:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'push'
+    needs: plan
+    if: needs.plan.outputs.run_full == 'true'
     uses: ./.github/workflows/lint.yml
   repository:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'push'
+    needs: plan
+    if: needs.plan.outputs.run_full == 'true'
     uses: ./.github/workflows/account-tools.yml
