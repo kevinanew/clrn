@@ -143,6 +143,7 @@ async function run() {
       E2E_TEST_USERNAME: selected.username, E2E_TEST_PASSWORD: selected.password,
       E2E_CREATION_USERNAME: selected.username, E2E_CREATION_PASSWORD: selected.password,
       VISUAL_USERNAME: selected.username, VISUAL_PASSWORD: selected.password,
+      CLRN_TEST_ACCOUNT_LEASED_USER_ID: session.userId,
     };
     // 显式创建账号状态会覆盖用户名；使用池账号时走真实登录流程。
     delete env.E2E_CREATION_STORAGE_STATE_FILE;

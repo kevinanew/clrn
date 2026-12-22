@@ -124,3 +124,41 @@ test('任一网络或业务失败都会停止且错误中不泄露会话', /** �
     }
   }
 });
+
+test('提交前只接受空房且允许后续限定精确房屋和德州玩法', /** 验证空房前置与本次新增房间回收。
+ * @param context - 本机测试上下文。 */ async context => {
+  const empty = network(context, [house, []]);
+  assert.equal(await prepareTestAccountRooms(session, { requireEmpty: true }), house.house_id);
+  assert.equal(empty.length, 2);
+  context.mock.restoreAll();
+  const current = { ...room, game_type: 'texas_holdem' };
+  const recovery = network(context, [house, [current], current, undefined, []]);
+  await prepareTestAccountRooms(session, { expectedRoom: { houseId: house.house_id, gameType: 'texas_holdem' } });
+  assert.equal(recovery.length, 5);
+  assert.equal(recovery[3].method, 'DELETE');
+});
+
+test('已有房、其他房屋或本次玩法无法确认时禁止删除', /** 核对只回收本次创建且归属明确的房。
+ * @param context - 本机测试上下文。 */ async context => {
+  const current = { ...room, game_type: 'texas_holdem' };
+  const existing = network(context, [house, [current]]);
+  await assert.rejects(prepareTestAccountRooms(session, { requireEmpty: true }), /operation=prepare-room-list/);
+  assert.equal(existing.length, 2);
+  context.mock.restoreAll();
+  const options = { expectedRoom: { houseId: house.house_id, gameType: 'texas_holdem' } };
+  for (const replies of [
+    [{ ...house, house_id: session.userId }],
+    [house, [{ ...current, game_type: undefined }]],
+    [house, [{ ...current, room_name: 'E2E私局123' }]],
+    [house, [current], { ...current, game_type: 'zhajinhua' }],
+    [house, [current, current]],
+    [house, [current], { ...current, seat_occupied: 1 }],
+  ]) {
+    const requests = network(context, replies);
+    await assert.rejects(prepareTestAccountRooms(session, options), /reason=invalid-response/);
+    assert.equal(requests.length, replies.length);
+    assert.ok(requests.every(/** 验证拒绝时未发出删除请求。
+     * @param request - 本机传输记录。 */ request => request.method !== 'DELETE'));
+    context.mock.restoreAll();
+  }
+});
