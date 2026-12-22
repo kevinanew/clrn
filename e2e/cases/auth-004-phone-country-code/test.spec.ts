@@ -3,6 +3,7 @@ import { expect, test } from '../../helpers/diagnostic-test';
 import { expectBuildVersion } from '../../helpers/assertions';
 import { environment } from '../../helpers/environment';
 import { openHall, prepareContext, unique } from '../_shared/page';
+import './password-placeholder.scenario';
 
 const linkLanguages = [
   { code: 'es', locale: 'es-ES', label: '西班牙语', password: 'Inicia sesión con contraseña' },
