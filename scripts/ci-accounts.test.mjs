@@ -156,7 +156,8 @@ test('Actions 调度输出与注入凭据一致，只导出一个账号，配置
       assert.equal(values[`${prefix}_USERNAME`],selected);
       assert.equal(values[`${prefix}_PASSWORD`],password);
     }
-    assert.equal(Object.keys(values).length,6);
+    assert.equal(values.CLRN_TEST_ACCOUNT_LEASED_USER_ID, '11111111-2222-4333-8444-555555555555');
+    assert.equal(Object.keys(values).length,7);
     assert.ok(configured.stdout.includes(`::add-mask::${password}`));
     assert.ok(!configured.stdout.includes(accounts.find(/** 查找满足以下条件的首个条目：`account.username!==selected`。
  * @param account - 当前操作使用的 account。 */ account=>account.username!==selected).password));

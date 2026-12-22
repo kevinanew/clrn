@@ -4,6 +4,8 @@ import { mock } from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
+import { prepareTestAccountRooms } from '../../scripts/prepare-test-account-rooms.mjs';
+import { prepareOrphanRoomRecovery } from '../src/support/orphanRoomRecovery';
 import { createPrivateGameRoom } from '../cases/_shared/room';
 
 /** 模拟钱包足额，不接触真实账户。
@@ -38,9 +40,21 @@ test('建房响应丢失后仍保留原错误并清理本次房间', /** 通过�
     await page.goto(origin);
     mockWallet(page);
     shortenResponseTimeout(page);
+    const prepareRecovery: typeof prepareOrphanRoomRecovery = /** 使用真实房间核对及回收实现，只将 HTTP 传输指向本机服务器。
+     * @param account - 当前独占的隔离账号。
+     * @param gameType - 本次界面建房玩法。 */ (account, gameType) => {
+      const env = { CLRN_TEST_ACCOUNT_LEASED_USER_ID: account.userId, VISUAL_USERNAME: account.username };
+      return prepareOrphanRoomRecovery(account, gameType, env, /** 调用真实房间准备和清理。
+       * @param session - 当前账号会话。
+       * @param options - 房间归属及阶段约束。 */ (session, options) =>
+        prepareTestAccountRooms(session, options, /** 将隔离请求改为本机真实传输。
+         * @param url - 原始固定路径。
+         * @param init - 真实 HTTP 请求参数。 */ (url, init) =>
+          fetch(origin + new URL(String(url)).pathname, init)));
+    };
     await expect(createPrivateGameRoom(page, /** 响应丢失时不能登记成功结果。 */ () => {
       throw new Error('不应登记成功响应');
-    }, 'texas_react_native')).rejects.toThrow('operation=room-create');
+    }, 'texas_react_native', false, undefined, prepareRecovery)).rejects.toThrow('operation=room-create');
     const response = await page.request.get(origin + '/state');
     expect(await response.json()).toEqual({ submissions: 1, created: false });
   } finally {
