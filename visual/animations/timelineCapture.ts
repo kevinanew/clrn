@@ -180,19 +180,31 @@ function comparePartialFrame(frame: Buffer, info: TestInfo, snapshot: string, ex
  * @param snapshot - 证据或基准名。
  */
 async function captureOrdinaryFrame(page: Page, options: TimelineOptions, snapshot: string) {
-  const screenshotOptions = screenshotSettings(options);
   if (options.observeFrames && hasNormalCardSpriteClock(page)) {
-    return { frame: await page.screenshot(screenshotOptions), comparedPixels: undefined };
+    return { frame: await captureCheckedScreenshot(page, options), comparedPixels: undefined };
   }
   let frame: Buffer = Buffer.alloc(0);
   let comparedPixels: number | undefined;
   await expect.poll(/** 连续比较未遮罩像素，等待时间线采样画面收敛。 */ async () => {
-    const previousFrame = await page.screenshot(screenshotOptions);
-    frame = await page.screenshot(screenshotOptions);
+    const previousFrame = await captureCheckedScreenshot(page, options);
+    frame = await captureCheckedScreenshot(page, options);
     comparedPixels = await unmaskedPixelCount(frame, options.mask, options.clip);
     return areScreenshotsEquivalent(frame, previousFrame, comparedPixels);
   }, { message: `${snapshot} 同一虚拟时刻的画面应稳定` }).toBe(true);
   return { frame, comparedPixels };
+}
+
+/**
+ * 采集普通截图前后核验场景明确提供的业务就绪条件，避免错误弹层进入视觉比较。
+ * @param page - 当前页面。
+ * @param options - 该场景的截图选项及可选硬业务断言。
+ */
+async function captureCheckedScreenshot(page: Page, options: TimelineOptions) {
+  const assertReady = options.assertFrameReady;
+  if (assertReady) await assertReady();
+  const frame = await page.screenshot(screenshotSettings(options));
+  if (assertReady) await assertReady();
+  return frame;
 }
 
 /**

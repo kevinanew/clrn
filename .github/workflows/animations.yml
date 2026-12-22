@@ -148,6 +148,9 @@ jobs:
       - name: 验证删房失败诊断的脱敏和原始错误保留
         if: matrix.suite == 'texas' && matrix.part == 'table'
         run: node --import tsx --test visual/src/support/roomRejectionDiagnostics.test.ts
+      - name: 验证价格错误停止素材截图并保留真实失败
+        if: matrix.suite == 'texas' && matrix.part == 'social'
+        run: node --import tsx --test visual/animations/priceAlert.browser.ts
       - name: 准备本轮 Release 构建包
         id: release
         uses: ./.github/actions/prepare-release-web

@@ -1,5 +1,6 @@
-import { expect, type Response, type TestInfo } from '@playwright/test';
+import { expect, type Page, type Response, type TestInfo } from '@playwright/test';
 import type { TexasProxy } from '../cases/texas-holdem/proxy';
+import { requestFailure } from '../src/support/requestError';
 import { restore } from '../cases/texas-holdem/replay';
 import { REPLAY_PLAYER_IDS } from '../cases/texas-holdem/replayData';
 import { captureImageFrames } from './imageFrames';
@@ -21,6 +22,7 @@ export async function texasAssets(session: TableSession, proxy: TexasProxy, info
     if (new URL(response.url()).pathname.endsWith('.webp')) loadedAssets.set(response.url(), response);
   });
   await restore(page, proxy, roomId, self, 'flop', true);
+  await assertAssetPriceReady(page);
   const captured = new Set<string>();
   for (const [action, names] of [
     ['sticker', ['angry', 'cry', 'drink', 'puchi', 'titter', 'smirk', 'handclap']],
@@ -31,6 +33,7 @@ export async function texasAssets(session: TableSession, proxy: TexasProxy, info
     }
   }
   await captureAllInFire(session, proxy, info, captured, loadedAssets);
+  await assertAssetPriceReady(page);
 }
 
 /**
@@ -46,17 +49,21 @@ export async function texasAssets(session: TableSession, proxy: TexasProxy, info
 async function captureAsset(session: TableSession, proxy: TexasProxy, info: TestInfo, action: 'sticker' | 'props', name: string,
   captured: Set<string>, loadedAssets: Map<string, Response>): Promise<void> {
   const { page, roomId, self, clip } = session;
+  await assertAssetPriceReady(page);
   await proxy.replayTexas(roomId, { scene: 'texas-assets-room_message-@action', parameters: { action: action, file: name } });
+  await assertAssetPriceReady(page);
   if (action === 'props') {
     const flying = page.getByTestId('ThrewProp:container');
     await expect(flying).toBeAttached();
     await expect(flying.getByTestId('ThrewProp:image').locator('img')).toBeAttached();
     await captureTimeline(page, info, `prop-${name}-flight`, flying,
-      { clip, requireMotion: true, times: [0, 160, 400, 640, 960] });
+      { clip, requireMotion: true, times: [0, 160, 400, 640, 960],
+        assertFrameReady: /** 仅在本素材场景的真实截图前后检查价格错误。 */ () => assertAssetPriceReady(page) });
     await page.clock.runFor(80);
   }
   const target = assetTarget(action, self);
   const effect = await waitForPlayerAnimationAsset(page, target.player, target.category, name);
+  await assertAssetPriceReady(page);
   const url = await assetSource(effect);
   expect(captured.has(url), `${action}/${name} 必须加载自己的素材，不能复用上一个效果`).toBe(false);
   captured.add(url);
@@ -66,6 +73,7 @@ async function captureAsset(session: TableSession, proxy: TexasProxy, info: Test
     await captureImageFrames(page, info, `${action}-${name}`, absoluteUrl, loadedAssets.get(absoluteUrl));
   }
   await page.clock.runFor(3200);
+  await assertAssetPriceReady(page);
 }
 
 /**
@@ -79,8 +87,10 @@ async function captureAsset(session: TableSession, proxy: TexasProxy, info: Test
 async function captureAllInFire(session: TableSession, proxy: TexasProxy, info: TestInfo,
   captured: Set<string>, loadedAssets: Map<string, Response>): Promise<void> {
   const { page, roomId } = session;
+  await assertAssetPriceReady(page);
   await proxy.replayTexas(roomId, { scene: 'texas-assets-all_in' });
   const fire = await waitForPlayerAnimationAsset(page, REPLAY_PLAYER_IDS[0], 'fire', 'fire');
+  await assertAssetPriceReady(page);
   const url = await fire.getAttribute('src');
   if (!url) throw new Error('全压火焰缺少真实素材');
   expect(captured.has(url), '全压必须加载火焰，不能捕获遗留道具').toBe(false);
@@ -88,6 +98,19 @@ async function captureAllInFire(session: TableSession, proxy: TexasProxy, info: 
     const absoluteUrl = new URL(url, page.url()).href;
     await captureImageFrames(page, info, 'all-in-fire', absoluteUrl, loadedAssets.get(absoluteUrl));
   }
+}
+
+/**
+ * 只识别素材采样中真实可见的价格错误提示，保持提示原样供失败截图与取证。
+ * @param page - 英语德州动画场景的真实页面。
+ */
+async function assertAssetPriceReady(page: Page): Promise<void> {
+  const title = page.locator('[data-testid="common-alert-title"]:visible, [data-testid="alert-title"]:visible')
+    .filter({ hasText: /^Failed to query price$/ });
+  if (!await title.count()) return;
+  const timeout = page.getByText('timeout of 10000ms exceeded-query check community card price', { exact: true })
+    .filter({ visible: true });
+  throw requestFailure('table-asset-price', await timeout.count() ? 'timeout' : 'request-failed');
 }
 
 /**

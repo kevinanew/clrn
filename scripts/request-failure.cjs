@@ -16,6 +16,7 @@ const operations = {
   'prepare-room-inspect': ['复查测试私人房间', 'GET'],
   'prepare-room-delete': ['清理测试私人房间', 'DELETE'],
   'prepare-room-verify': ['回读测试私人房间列表', 'PUT'],
+  'table-asset-price': ['德州素材采样价格查询', 'POST'],
   'renewal-price': ['续时数据准备', 'POST'],
   'renewal-wallet': ['续时数据准备', 'PUT'],
   'leaderboard-profile': ['个人排行榜数据准备', 'GET'],
