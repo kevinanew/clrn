@@ -1,0 +1,26 @@
+# GitHub 定时任务只在默认分支运行，此入口负责调度实际 master 全量回归。
+name: H5 Release 构建验证
+
+on:
+  schedule:
+    - cron: '17 19 * * *' # 马尼拉时间每日 03:17
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: h5-daily-dispatch-master
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: 启动 master 全量回归
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 调用 master 的完整回归
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run staging-deployment.yml --repo "$GITHUB_REPOSITORY" --ref master
