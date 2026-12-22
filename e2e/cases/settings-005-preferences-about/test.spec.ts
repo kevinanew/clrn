@@ -1,5 +1,6 @@
 import { expect, test } from '../_shared/read-account-fixture';
 import { unique } from '../_shared/page';
+import './menu-keyboard.scenario';
 import { goBack, openSettingsItem as openSetting } from '../_shared/navigation';
 
 test('SETTINGS-005：语言偏好、关于、官网与分享入口浏览', /** 验证SETTINGS-005：语言偏好、关于、官网与分享入口浏览。
