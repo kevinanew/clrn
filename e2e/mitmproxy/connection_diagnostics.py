@@ -10,13 +10,15 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from mitmproxy import http
+from tls_connection_diagnostics import TlsConnections, tls_reason
 from account_connection_diagnostics import AccountConnections, RoomConnections, account_connection_fields, room_error_fields
 
 CONTROL_HOSTS = {'test-mitmproxy.invalid', 'fixtures-mitmproxy.invalid'}
 PATH_TEMPLATES = [(path, path.split('/')) for path in json.loads(
     (Path(__file__).parent / 'data' / 'diagnostic-paths.json').read_text())]
 EVENTS = {'proxy.request', 'proxy.response', 'proxy.nodes', 'proxy.nodes-filtered', 'proxy.error',
-          'proxy.websocket-open', 'proxy.websocket-close', 'proxy.websocket-reply', 'proxy.websocket-command'}
+          'proxy.websocket-open', 'proxy.websocket-close', 'proxy.websocket-reply', 'proxy.websocket-command',
+          'proxy.pending'}
 
 
 def safe_path(value):
@@ -174,8 +176,10 @@ class ConnectionDiagnostics:
         self.events = deque(maxlen=5000)
         self.dropped = 0
         self.pending_commands = {}
+        self.pending_prices = {}
         self.room_connections = RoomConnections()
         self.account_connections = AccountConnections()
+        self.tls_connections = TlsConnections()
 
     def server_event(self, event, data):
         """仅收集本任务 Release 目标的真实连接钩子，不记录其他目标或异常正文。"""
@@ -221,11 +225,36 @@ class ConnectionDiagnostics:
     def server_disconnected(self, data):
         """记录代理断开上游连接的事件。"""
         self.server_event('proxy.server-disconnected', data)
+        self.record_tls(self.tls_connections.disconnected(data.server, data.client, node_name))
+
+    def record_tls(self, entry):
+        """保存已脱敏的真实 TLS 钩子事件。"""
+        if entry is not None:
+            if len(self.events) == self.events.maxlen:
+                self.dropped += 1
+            self.events.append(entry)
+
+    def tls_start_server(self, data):
+        """观察真实上游 TLS 开始。"""
+        self.record_tls(self.tls_connections.start(data.conn, data.context.client, node_name))
+
+    def tls_established_server(self, data):
+        """观察真实上游 TLS 建立。"""
+        self.record_tls(self.tls_connections.finish('established', data.conn, data.context.client, node_name))
+
+    def tls_failed_server(self, data):
+        """观察真实 TLS 失败，拒绝输出原始错误。"""
+        self.record_tls(self.tls_connections.finish('failed', data.conn, data.context.client, node_name,
+                                                    reason=tls_reason(data.conn.error)))
 
     def record(self, event, flow, **fields):
         """限量保存当前流的安全诊断字段，并累计被丢弃的事件数。"""
         if len(self.events) == self.events.maxlen:
             self.dropped += 1
+        self.events.append(self.entry(event, flow, **fields))
+
+    def entry(self, event, flow, **fields):
+        """生成脱敏诊断快照，不改变已记录事件。"""
         entry = {'event': event if event in EVENTS else 'application.event', 'observedAt': int(time.time() * 1000),
                  'requestId': flow.id, 'node': node_name(flow.request.host),
                  'path': flow.request.path, 'method': flow.request.method,
@@ -238,15 +267,55 @@ class ConnectionDiagnostics:
         entry.update(account_connection_fields(flow))
         if 'reason' in entry:
             entry['reason'] = error_reason(entry['reason'])
-        self.events.append({key: [safe_text(item).replace(flow.request.host, node_name(flow.request.host))
+        return {key: [safe_text(item).replace(flow.request.host, node_name(flow.request.host))
                                   for item in value] if isinstance(value, list)
                            else value if key in ('event', 'path')
                            else safe_text(value).replace(flow.request.host, node_name(flow.request.host))
-                           if isinstance(value, str) else value for key, value in entry.items()})
+                           if isinstance(value, str) else value for key, value in entry.items()}
 
     def snapshot(self):
         """返回已保存的诊断事件及丢弃计数。"""
-        return {'events': list(self.events), 'dropped': self.dropped}
+        pending = []
+        unavailable = 0
+        for flow in self.pending_prices.values():
+            try:
+                pending.append(self.pending_price_entry(flow))
+            except Exception:
+                # 单个流已不可读时保留原事件与其他流，明确记录取证缺失。
+                unavailable += 1
+        events = [*self.events, *pending, *self.tls_connections.snapshot()]
+        return {'events': events[-5000:], 'dropped': self.dropped + self.tls_connections.dropped + unavailable + max(0, len(events) - 5000)}
+
+    def pending_price_entry(self, flow):
+        """保留运行中的请求，未观察到响应时不得推断终态或状态码。"""
+        return self.entry('proxy.pending', flow, source='upstream',
+                          status=flow.response.status_code if flow.response else 'unavailable',
+                          response='received' if flow.response else 'not-received',
+                          elapsedMs=self.pending_price_elapsed(flow),
+                          **self.price_connection(flow))
+
+    def pending_price_elapsed(self, flow):
+        """缺失请求开始时间时明确标记不可用。"""
+        started = flow.request.timestamp_start
+        return round((time.time() - started) * 1000) if started is not None else 'unavailable'
+
+    def price_connection(self, flow):
+        """只在观察到实际建连尝试时记录该流的上游连接编号。"""
+        if flow.request.method not in ('OPTIONS', 'POST') or safe_path(flow.request.path) != '/v3/pay_action/batch/price':
+            return {}
+        return {'upstreamConnectionId': str(flow.server_conn.id)
+                if flow.server_conn.timestamp_start is not None else 'unavailable',
+                'requestKind': 'proxy-options' if flow.request.method == 'OPTIONS' else 'proxy-post',
+                'preflightAssociation': 'unknown', **room_error_fields(flow)}
+
+    def track_pending_price(self, flow, source):
+        """仅保留续时价格的未终止真实流，有界且不保存认证资料副本。"""
+        if source != 'upstream' or not self.price_connection(flow):
+            return
+        if len(self.pending_prices) >= 100:
+            self.pending_prices.pop(next(iter(self.pending_prices)))
+            self.dropped += 1
+        self.pending_prices[flow.id] = flow
 
     def request(self, flow):
         """记录业务请求的来源与关联信息，排除代理控制流量。"""
@@ -256,13 +325,16 @@ class ConnectionDiagnostics:
         self.account_connections.observe(flow)
         source = 'fixture' if flow.response is not None else 'upstream'
         flow.metadata['diagnostic_source'] = source
+        self.track_pending_price(flow, source)
         self.record('proxy.request', flow, source=source, fixtureHit=source == 'fixture',
-                    operation='release-static-read' if release_origin_match(flow) == 'matched' else 'proxied-request')
+                    operation='release-static-read' if release_origin_match(flow) == 'matched' else 'proxied-request',
+                    **self.price_connection(flow))
 
     def response(self, flow):
         """记录真实响应状态及发布资源关联标识，并采集节点发现结果。"""
         if flow.request.host in CONTROL_HOSTS:
             return
+        self.pending_prices.pop(flow.id, None)
         identifier = flow.response.headers.get('X-Clrn-Release-Request', '')
         server_id = os.environ.get('CLRN_RELEASE_SERVER_ID', '')
         release_id = identifier if (release_origin_match(flow) == 'matched'
@@ -272,7 +344,8 @@ class ConnectionDiagnostics:
                                    and re.fullmatch(re.escape(server_id) + r'-[1-9][0-9]*', identifier)) else 'unverified'
         self.record('proxy.response', flow, releaseRequestId=release_id, source=flow.metadata.get('diagnostic_source', 'unknown'),
                     status=flow.response.status_code,
-                    elapsedMs=round((time.time() - flow.request.timestamp_start) * 1000))
+                    elapsedMs=round((time.time() - flow.request.timestamp_start) * 1000),
+                    **self.price_connection(flow))
         before = flow.metadata.get('diagnostic_candidates_before')
         after = candidates(flow)
         if after is not None:
@@ -283,12 +356,21 @@ class ConnectionDiagnostics:
 
     def error(self, flow):
         """为业务请求记录安全错误原因，避免猜测未收到的响应状态。"""
+        self.pending_prices.pop(flow.id, None)
         if flow.request.host not in CONTROL_HOSTS:
             self.record('proxy.error', flow, reason=flow.error.msg if flow.error else 'unknown',
                         errorFamily=error_family(flow.error.msg if flow.error else None),
                         source='release-static' if release_origin_match(flow) == 'matched' else 'laiwan_proxy',
                         status=flow.response.status_code if flow.response else 'unavailable',
-                        response='received' if flow.response else 'not-received', **room_error_fields(flow))
+                        response='received' if flow.response else 'not-received',
+                        **self.price_error_observation(flow))
+
+    def price_error_observation(self, flow):
+        """保留真实失败观测耗时，不将浏览器取消推断成代理终止。"""
+        fields = self.price_connection(flow)
+        if fields:
+            fields['elapsedMs'] = self.pending_price_elapsed(flow)
+        return {**room_error_fields(flow), **fields}
 
     def websocket_start(self, flow):
         """记录 WebSocket 建立事件及连接标识。"""

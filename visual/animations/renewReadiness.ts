@@ -1,5 +1,6 @@
 import { type Page, type Request, type Response } from '@playwright/test';
 import { readRequestJson } from '../src/support/requestJson';
+import { browserFailureReason } from '../../scripts/request-failure.cjs';
 import { requestFailure } from '../src/support/requestError';
 import { press } from './appSession';
 import { settleAnimations } from './timeline';
@@ -74,7 +75,7 @@ function waitForRead(page: Page, requests: Set<Request>, method: string, path: R
   return new Promise(/** 监听本次续时请求的响应与中断，在截止时间内提供正确结果。
  * @param resolve - 完成当前异步等待的通知。
  * @param reject - 传播当前异步失败的通知。 */ (resolve, reject) => {
-    let interrupted = false;
+    const interruptions = new Set<string>();
     /**
      * 只匹配本次打开的真实读取。
      * @param request - 浏览器发出的请求。
@@ -103,13 +104,11 @@ function waitForRead(page: Page, requests: Set<Request>, method: string, path: R
     const failed = (request: Request) => {
       if (!matches(request)) return;
       // 应用可能已在另一个节点重发同一读取，旧节点失败不能抢先终止等待。
-      interrupted = true;
+      interruptions.add(renewFailureReason(operation, request));
     };
     const timeout = setTimeout(/** 清理监听并区分读取中断和超时，拒绝未完成的续时等待。 */ () => {
       cleanup();
-      reject(interrupted
-        ? new InterruptedRenewRead(requestFailure(operation, 'connection-failed').message)
-        : requestFailure(operation, 'timeout'));
+      reject(readFailure(operation, interruptions));
     }, 15_000);
     page.on('response', responded);
     page.on('requestfailed', failed);
@@ -122,4 +121,25 @@ function waitForRead(page: Page, requests: Set<Request>, method: string, path: R
  */
 async function dismissRenewAlert(page: Page): Promise<void> {
   if (await page.getByTestId('alert-ok-button').isVisible()) await press(page, 'alert-ok-button');
+}
+
+/**
+ * 多个不同失败原因不能推定单一根因，恢复行为保持原样。
+ * @param operation - 已登记的续时读取操作。
+ * @param interruptions - 本次等待实际观察到的失败原因。
+ */
+function readFailure(operation: string, interruptions: Set<string>): Error {
+  if (!interruptions.size) return requestFailure(operation, 'timeout');
+  const reason = interruptions.size === 1 ? [...interruptions][0] : 'request-failed';
+  const failure = requestFailure(operation, reason);
+  return new InterruptedRenewRead(failure.message, { cause: failure });
+}
+
+/**
+ * 只更新续时价格的失败诊断；钱包读取保留原分类。
+ * @param operation - 本次读取的固定操作。
+ * @param request - 浏览器失败请求。
+ */
+function renewFailureReason(operation: string, request: Request): string {
+  return operation === 'renewal-price' ? browserFailureReason(request.failure()?.errorText) : 'connection-failed';
 }

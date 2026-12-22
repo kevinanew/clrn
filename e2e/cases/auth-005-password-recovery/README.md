@@ -29,3 +29,13 @@ cd e2e
 E2E_EXPECT_BUILD_SHA=f6276356b3081532cf30390f7c40b2f81c64e033 \
   npm run test:functional:existing -- auth-005-password-recovery --project mobile --grep 窄屏
 ```
+
+### 找回密码方式键盘回归
+
+关联 [kevinanew/laiwan_react_native#7530](https://github.com/kevinanew/laiwan_react_native/issues/7530)。
+每种方式分别以独立游客会话通过私人房入口进入找回密码方式选择页，聚焦后按 Enter 或 Space，均应打开对应表单。使用 320×568 视口，桌面端与手机端均纳入默认功能回归。不填写联系方式、不发送验证码。
+
+```sh
+cd e2e
+npm run test:functional:existing -- auth-005-password-recovery --grep 键盘
+```

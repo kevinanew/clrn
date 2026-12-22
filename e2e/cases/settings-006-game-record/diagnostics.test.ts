@@ -9,7 +9,10 @@ import type { Page, TestInfo } from '@playwright/test';
 import { collectGameRecordDiagnostics } from './diagnostics';
 import { diagnosticCaseDirectory } from '../../helpers/diagnostic-log';
 
-test('CORS 拒绝仍保留真实状态，不输出地址、身份、头部或正文', /** 验证被 Playwright 隐藏的响应可定位且保持脱敏。 */ async () => {
+test('CORS 拒绝仍保留真实状态，不输出地址、身份、头部或正文', /** 验证被 Playwright 隐藏的响应可定位且保持脱敏。
+ * @param t - 当前测试上下文。
+ */ async t => {
+  t.mock.method(Date, 'now', /** 允许时间戳包含 403，验证状态断言不会误判时间字段。 */ () => 1844394403000);
   const directory = mkdtempSync(path.join(tmpdir(), 'clrn-record-cors-'));
   const previous = process.env.CLRN_DIAGNOSTIC_SESSION;
   process.env.CLRN_DIAGNOSTIC_SESSION = directory;
@@ -44,10 +47,18 @@ test('CORS 拒绝仍保留真实状态，不输出地址、身份、头部或正
     session.emit('Network.responseReceivedExtraInfo', { requestId: '2', statusCode: 403 });
     page.emit('close');
     const output = readFileSync(path.join(diagnosticCaseDirectory(info), 'game-record-network.jsonl'), 'utf8');
-    assert.match(output, /"status":503/);
+    const events = output.trim().split('\n').map(/** 按 JSONL 记录解析日志。
+     * @param line - 单条诊断记录。
+     */ line => JSON.parse(line));
+    const responses = events.filter(/** 只检查 HTTP 响应事件的真实状态。
+     * @param event - 已解析的诊断记录。
+     */ event => event.event === 'http.response');
+    assert.deepEqual(responses.map(/** 读取已记录的 HTTP 状态码。
+     * @param response - HTTP 响应记录。
+     */ response => response.status), [503]);
     assert.match(output, /"reason":"cors"/);
     assert.match(output, /\/v1\/texas_statistics\/player\/\{user\}\/rounds\/\{rounds\}/);
-    for (const secret of ['private.invalid', 'private-user', 'private-round', 'secret', 'private-entry', '403']) {
+    for (const secret of ['private.invalid', 'private-user', 'private-round', 'secret', 'private-entry']) {
       assert.ok(!output.includes(secret), secret);
     }
     const unavailable = { /** 模拟可选诊断安装失败。 */ context() { throw new Error('secret'); } } as unknown as Page;
