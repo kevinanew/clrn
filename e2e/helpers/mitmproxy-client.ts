@@ -2,7 +2,7 @@ import { request } from 'node:http';
 
 const CONTROL_HOST = 'test-mitmproxy.invalid';
 export type InjectableScenario = 'hall-timeout' | 'login-failure' | 'club-failure' | 'club-search-result' | 'email-query-pending'
-  | 'room-reconnect-failure' | 'room-reconnect-opening' | 'room-reconnect-closed';
+  | 'room-reconnect-failure' | 'room-reconnect-opening' | 'room-reconnect-closed' | 'buy-in-pending-failure';
 type ProxyScenario = InjectableScenario | 'visual-stable';
 export type ProxyStatus = {
   scenario: ProxyScenario | null;
@@ -81,9 +81,10 @@ export class Mitmproxy {
   /**
    * 启用指定代理场景，在目标接口注入故障或固定搜索结果。
    * @param scenario - 本次启用的代理场景。
+   * @param options - 需要限定业务账号的场景参数。
    */
-  inject(scenario: InjectableScenario): Promise<ProxyStatus> {
-    return this.command('scenario', { scenario });
+  inject(scenario: InjectableScenario, options?: { userId: string }): Promise<ProxyStatus> {
+    return this.command('scenario', { scenario, ...options });
   }
 
   /** 启用视觉业务夹具；节点列表和健康探测始终透传。 */

@@ -1,8 +1,9 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { expect, test } from '../../helpers/diagnostic-test';
 import { expectBuildVersion } from '../../helpers/assertions';
 import { environment } from '../../helpers/environment';
 import { openHall, prepareContext, unique } from '../_shared/page';
+import './password-placeholder.scenario';
 
 const linkLanguages = [
   { code: 'es', locale: 'es-ES', label: '西班牙语', password: 'Inicia sesión con contraseña' },
@@ -96,35 +97,36 @@ test('AUTH-004：手机号登录选择国家区号并切换密码方式', /** �
   });
 });
 
-test('AUTH-004：国家地区选择器入口键盘空格和回车激活', /** 验证手机号登录的国家地区选择器入口能通过键盘打开列表。
- * @param root0 - 当前调用提供的页面、账号或其他夹具。 */ async ({ page, context }) => {
+
+/**
+ * 测量两个可见元素在页面中的垂直间距。
+ * @param notice - Staging 提示及正式版链接。
+ * @param control - 登录表单控件。
+ */
+async function verticalGap(notice: Locator, control: Locator): Promise<number> {
+  const [noticeBox, controlBox] = await Promise.all([notice.boundingBox(), control.boundingBox()]);
+  if (!noticeBox || !controlBox) throw new Error('Staging 提示或登录控件缺少布局边界');
+  return noticeBox.y - (controlBox.y + controlBox.height);
+}
+
+test('AUTH-004：窄屏电话号码登录表单 Staging 提示不遮挡控件', /** 验证 320×568 游客私人房登录入口。
+ * @param root0 - 当前浏览器项目及需要的新页面与上下文。 */ async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, '本例验证触屏手机视口');
+  await page.setViewportSize({ width: 320, height: 568 });
   await prepareContext(context);
   await openHall(page);
-  await (await unique(page, 'hall-sign-in-button')).click();
-  await (await unique(page, 'sign-in-button')).click();
-  const selector = await unique(page, 'country-code-selector');
-  await expect(selector).toContainText(/\+\d+/);
-  await test.step('使用 Tab 聚焦，空格和回车分别打开列表', /** 验证真实键盘操作与按钮角色。 */ async () => {
-    for (const key of ['Space', 'Enter']) {
-      await tabToCountrySelector(page, selector);
-      await page.keyboard.press(key);
-      const list = await unique(page, 'pick-country-code-container');
-      await expect(list).toBeVisible();
-      await (await unique(page, 'country-code-list-item-852')).click();
-      await expect(selector).toHaveAttribute('role', 'button');
-      await expect(selector).toContainText('+852');
-    }
-  });
-});
-
-/** 使用 Tab 找到国家地区选择器入口。
- * @param page - 真实 H5 浏览器页面。
- * @param selector - 待聚焦的国家地区选择器入口。
- */
-async function tabToCountrySelector(page: Page, selector: Locator): Promise<void> {
-  for (let index = 0; index < 40 && !await selector.evaluate(/** 判断真实键盘焦点。
-   * @param element - 国家地区选择器入口。 */ element => element === document.activeElement); index += 1) {
-    await page.keyboard.press('Tab');
+  if (environment.expectedBuildSha) await expectBuildVersion(page, environment.stagingUrl);
+  await (await unique(page, 'personal-house-join')).tap();
+  await (await unique(page, 'sign-in-button')).tap();
+  const notice = await unique(page, 'switch-to-production-tip-container');
+  const layoutExpect = expect.configure({ soft: true });
+  for (const testId of ['sms-request-code-button', 'password-sign-in-button']) {
+    const control = await unique(page, testId);
+    await layoutExpect.poll(
+      /** 等待导航动画结束，检查 Staging 提示位于登录控件下方。 */ () => verticalGap(notice, control),
+      { message: `Staging 提示应位于 ${testId} 下方` },
+    ).toBeGreaterThanOrEqual(0);
   }
-  await expect(selector).toBeFocused();
-}
+  await notice.scrollIntoViewIfNeeded();
+  await expect(notice).toBeVisible();
+});

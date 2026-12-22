@@ -25,6 +25,20 @@ def stop(process):
             process.wait(timeout=5)
 
 
+def start_proxy(directory, logs, extra_options=(), extra_env=None):
+    """启动隔离回环生产代理，调用方负责回收进程。"""
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    proxy = subprocess.Popen([str(Path(sys.executable).with_name('mitmdump')),
+        '--listen-host', '127.0.0.1', '--listen-port', str(port),
+        '--set', f'confdir={directory / "ca"}', '--set', 'connection_strategy=lazy',
+        '--set', 'flow_detail=0', *extra_options, '-s', str(ROOT / 'visual/cases/texas-holdem/mitmproxy/addon.py')],
+        env={**os.environ, 'MITMPROXY_CONTROL_TOKEN': 'synthetic-control', 'MITMPROXY_API_HOSTS': '[]',
+             **(extra_env or {})}, stdout=logs, stderr=logs)
+    return port, proxy
+
+
 class ReleaseLifecycleIntegrationTests(unittest.TestCase):
     """通过真实发布服务与代理验证连接及文件流关闭生命周期。"""
     def wait_for(self, operation, processes, budget=15):
@@ -85,16 +99,8 @@ writeFileSync(process.argv[2] + '/ready.json', JSON.stringify({ baseUrl: result.
         self.addCleanup(stop, node)
         # 读取服务就绪文件，等待本轮发布服务报告监听信息。
         ready = self.wait_for(lambda: json.loads((directory / 'ready.json').read_text()), [node])
-        with socket.socket() as probe:
-            probe.bind(('127.0.0.1', 0))
-            port = probe.getsockname()[1]
-        proxy = subprocess.Popen([str(Path(sys.executable).with_name('mitmdump')),
-            '--listen-host', '127.0.0.1', '--listen-port', str(port),
-            '--set', f'confdir={directory / "ca"}', '--set', 'connection_strategy=lazy',
-            '--set', 'flow_detail=0', '-s', str(ROOT / 'visual/cases/texas-holdem/mitmproxy/addon.py')],
-            env={**os.environ, 'MITMPROXY_CONTROL_TOKEN': 'synthetic-control', 'MITMPROXY_API_HOSTS': '[]',
-                 'CLRN_RELEASE_WEB_URL': ready['baseUrl'], 'CLRN_RELEASE_SERVER_ID': ready['serverId']},
-            stdout=logs, stderr=logs)
+        port, proxy = start_proxy(directory, logs, extra_env={
+            'CLRN_RELEASE_WEB_URL': ready['baseUrl'], 'CLRN_RELEASE_SERVER_ID': ready['serverId']})
         self.addCleanup(stop, proxy)
         # 探测代理诊断入口，等待代理开始接受控制请求。
         self.wait_for(lambda: self.diagnostics(port) or True, [node, proxy])

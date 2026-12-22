@@ -1,5 +1,7 @@
 import type { Locator } from '@playwright/test';
+import { expectBuildVersion } from '../../helpers/assertions';
 import { expect, test } from '../../helpers/diagnostic-test';
+import { environment } from '../../helpers/environment';
 import { openHall, openLoginForm, openNarrowSignInChooser, prepareContext, unique } from '../_shared/page';
 
 for (const method of ['email', 'sms'] as const) {
@@ -72,3 +74,27 @@ test('AUTH-005：窄屏英文邮箱找回密码表单聚焦前后完整可见', 
     { message: '聚焦邮箱输入框后返回按钮不应移出视口' },
   ).toBeCloseTo(initialBack.x, 0);
 });
+
+for (const method of ['email', 'sms'] as const) {
+  for (const key of ['Enter', 'Space'] as const) {
+    test(`AUTH-005：${method} 找回密码方式键盘 ${key} 激活`, /** 验证独立游客会话中键盘可打开对应找回密码表单。
+ * @param root0 - 当前隔离浏览器夹具。 */ async ({ page, context }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await prepareContext(context);
+      await openHall(page);
+      if (environment.expectedBuildSha) {
+        await expectBuildVersion(page, environment.stagingUrl);
+      }
+      await (await unique(page, 'personal-house-join')).click();
+      await (await unique(page, 'forget-password-button-title')).click();
+      const methodButton = await unique(page, `reset-password-by-${method}-button`);
+      await methodButton.focus();
+      await expect(methodButton).toBeFocused();
+      await page.keyboard.press(key);
+      const field = method === 'email' ? 'email-address-input' : 'phone-number-input';
+      await expect(page.getByTestId(field).filter({ visible: true })).toBeVisible();
+      await expect(methodButton).not.toBeVisible();
+      await expect(await unique(page, 'next-button')).toBeVisible();
+    });
+  }
+}
