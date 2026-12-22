@@ -11,6 +11,73 @@ from test_network_faults import flow
 
 class DiagnosticTests(unittest.TestCase):
     """验证连接诊断的路径语义、来源关联、容量与脱敏边界。"""
+    def test_pending_renewal_price_preserves_observed_connection(self):
+        """续时请求保留快照中的实际连接和响应阶段，重复快照不生成终态。"""
+        from mitmproxy import connection
+        diagnostics = ConnectionDiagnostics()
+        request = flow('https://api.invalid/v3/pay_action/batch/price?token=synthetic-secret', 'POST')
+        request.request.headers['Authorization'] = 'Bearer synthetic-secret'
+        diagnostics.request(request)
+        initial = diagnostics.snapshot()['events']
+        self.assertEqual(initial[0]['upstreamConnectionId'], 'unavailable')
+        self.assertEqual(initial[-1]['event'], 'proxy.pending')
+        self.assertEqual(initial[-1]['status'], 'unavailable')
+        self.assertEqual(initial[-1]['response'], 'not-received')
+        self.assertEqual(initial[-1]['phase'], 'room-connect-not-started')
+        request.server_conn = connection.Server(address=('api.invalid', 443))
+        request.server_conn.timestamp_start = 1
+        pending = diagnostics.snapshot()['events'][-1]
+        self.assertEqual(pending['upstreamConnectionId'], str(request.server_conn.id))
+        self.assertEqual(pending['phase'], 'room-tcp-pending')
+        request.server_conn.timestamp_tcp_setup = 2
+        pending = diagnostics.snapshot()['events'][-1]
+        self.assertEqual(pending['phase'], 'room-transport-ready')
+        self.assertEqual(pending['requestId'], request.id)
+        self.assertEqual(len(diagnostics.events), 1)
+        self.assertNotIn('synthetic-secret', json.dumps(diagnostics.snapshot()))
+        request.response = http.Response.make(200, b'private-response')
+        diagnostics.response(request)
+        self.assertEqual([event['event'] for event in diagnostics.snapshot()['events']],
+                         ['proxy.request', 'proxy.response'])
+        self.assertNotIn('private-response', json.dumps(diagnostics.snapshot()))
+
+    def test_pending_renewal_price_is_bounded_and_error_is_terminal(self):
+        """并发流独立、有界，错误发生后不再报告 pending。"""
+        diagnostics = ConnectionDiagnostics()
+        for _ in range(101):
+            request = flow('https://api.invalid/v3/pay_action/batch/price', 'POST')
+            diagnostics.request(request)
+        self.assertEqual(len(diagnostics.pending_prices), 100)
+        self.assertEqual(diagnostics.snapshot()['dropped'], 1)
+        request.error = Error('stream reset by client (CANCEL)')
+        diagnostics.error(request)
+        pending = [event for event in diagnostics.snapshot()['events'] if event['event'] == 'proxy.pending']
+        self.assertEqual(len(pending), 99)
+        self.assertNotIn(request.id, [event['requestId'] for event in pending])
+        self.assertEqual(diagnostics.events[-1]['reason'], 'http2-stream-cancelled')
+
+    def test_pending_renewal_snapshot_keeps_other_flows_when_one_is_unavailable(self):
+        """局部采集失败不能丢弃原始请求与其他流；缺失次数不因重复快照累计。"""
+        diagnostics = ConnectionDiagnostics()
+        valid = flow('https://api.invalid/v3/pay_action/batch/price', 'POST')
+        invalid = flow('https://api.invalid/v3/pay_action/batch/price', 'POST')
+        diagnostics.request(valid)
+        diagnostics.request(invalid)
+        original = diagnostics.pending_price_entry
+        def pending_entry(request):
+            """模拟一个流在抓取快照时变得不可读。"""
+            if request is invalid:
+                raise RuntimeError('secret')
+            return original(request)
+
+        with patch.object(diagnostics, 'pending_price_entry', side_effect=pending_entry):
+            for _ in range(2):
+                saved = diagnostics.snapshot()
+                self.assertEqual(saved['dropped'], 1)
+                self.assertEqual(len(saved['events']), 3)
+                self.assertEqual(saved['events'][-1]['requestId'], valid.id)
+                self.assertNotIn('secret', json.dumps(saved))
+
     def test_unknown_room_error_retains_only_fixed_family_and_original_failure(self):
         """针对建房请求中止取证：协议异常和复合建连异常可区分，后缀永不进入附件。"""
         from connection_diagnostics import error_family

@@ -60,7 +60,7 @@ export function diagnosticFullText(value: unknown): string {
 const allowedFields = new Set(['event', 'source', 'node', 'path', 'method', 'status', 'requestId',
   'connectionId', 'upstreamConnectionId', 'releaseRequestId', 'operation', 'response', 'originMatch', 'upstreamMatch', 'fixtureHit', 'reason', 'code', 'elapsedMs', 'timeoutMs', 'cacheAgeMs', 'candidates', 'selected',
   'excluded', 'before', 'after', 'phase', 'target', 'roomId', 'attempt', 'limit', 'count', 'remaining',
-  'errorFamily', 'backendDelay', 'serverLoad', 'outcome', 'observedAt', 'messageType', 'commandId', 'channel', 'dropped']);
+  'requestBodyReceived', 'responseHeadersReceived', 'responseBodyReceived', 'errorFamily', 'backendDelay', 'serverLoad', 'outcome', 'observedAt', 'messageType', 'commandId', 'channel', 'dropped']);
 const nodeFields = new Set(['node', 'candidates', 'selected', 'excluded', 'before', 'after']);
 
 type SafeField = string | number | boolean | string[];
@@ -113,6 +113,14 @@ function eventName(item: unknown): string {
     ? item : 'application.event';
 }
 
+/**
+ * 仅保存实际观察到的布尔状态，不将未知字段解释为真或假。
+ * @param item - 代理返回的阶段状态。
+ */
+function observedBoolean(item: unknown): SafeField {
+  return typeof item === 'boolean' ? item : 'unavailable';
+}
+
 const fieldSanitizers: Record<string, (item: unknown) => SafeField> = {
   /** 清理来源匹配状态。
    * @param item - 外部状态。 */
@@ -124,6 +132,7 @@ const fieldSanitizers: Record<string, (item: unknown) => SafeField> = {
    * @param item - 代理错误分类。 */
   errorFamily: item => matchStatus(item, ['none', 'http2-protocol', 'http2-closed', 'http1-response',
     'tls-certificate', 'tls-openssl', 'connect-multiple-errors', 'connect-killed', 'other']),
+  requestBodyReceived: observedBoolean, responseHeadersReceived: observedBoolean, responseBodyReceived: observedBoolean,
   reason: safeDiagnosticReason, event: eventName, path: diagnosticPath,
 };
 

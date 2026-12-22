@@ -146,3 +146,17 @@ test('建房中止的固定错误分类经重复脱敏保留，未知自由文�
   assert.equal(diagnosticFields(event).errorFamily, 'http2-protocol');
   assert.equal(diagnosticFields({ errorFamily: 'synthetic-secret' }).errorFamily, 'unavailable');
 });
+
+
+test('续时价格 pending 保留观测阶段且不传播正文或虚构状态', /** 验证代理快照合并保留实际请求字段。 */ () => {
+  const recorder = new DiagnosticRecorder();
+  const pending = { event: 'proxy.pending', path: '/v3/pay_action/batch/price', requestId: 'fixture-request-1',
+    upstreamConnectionId: 'fixture-connection-1', requestBodyReceived: true, responseHeadersReceived: false,
+    responseBodyReceived: false, phase: 'room-transport-ready', status: 'unavailable', response: 'not-received' };
+  recorder.merge([{ ...pending, body: 'synthetic-secret', headers: { authorization: 'synthetic-secret' } }]);
+  const { observedAt, ...event } = recorder.snapshot().events[0];
+  assert.equal(typeof observedAt, 'number');
+  assert.deepEqual(event, pending);
+  assert.equal(diagnosticFields({ responseBodyReceived: 'synthetic-secret' }).responseBodyReceived, 'unavailable');
+  assert.equal(diagnosticFields({ reason: 'http2-stream-cancelled' }).reason, 'http2-stream-cancelled');
+});
