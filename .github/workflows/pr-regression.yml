@@ -1,0 +1,121 @@
+name: H5 PR 按变更回归
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: h5-pr-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: 识别 PR 测试范围
+    runs-on: ubuntu-latest
+    outputs:
+      shared: ${{ steps.filter.outputs.shared }}
+      deleted: ${{ steps.filter.outputs.deleted }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      functional: ${{ steps.filter.outputs.functional }}
+      functional_manual: ${{ steps.filter.outputs.functional_manual }}
+      interactions: ${{ steps.filter.outputs.interactions }}
+      interactions_wide: ${{ steps.filter.outputs.interactions_wide }}
+      freshchat: ${{ steps.filter.outputs.freshchat }}
+      visual_suites: ${{ steps.visual.outputs.changes }}
+      animation_suites: ${{ steps.animations.outputs.changes }}
+      animations_wide: ${{ steps.filter.outputs.animations_wide }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 固定检出本轮 PR 的合并提交及其两个父提交，避免排队期间的新提交影响测试范围。
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          token: ''
+          base: ${{ github.event.pull_request.base.sha }}
+          filters: .github/filters/pr-regression.yml
+          predicate-quantifier: every
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: visual
+        with:
+          token: ''
+          base: ${{ github.event.pull_request.base.sha }}
+          filters: |
+            app:
+              - 'visual/cases/{account,auth,club,game-record,hall,help,launch,message,private-room,wallet}/snapshots/**'
+            texas:
+              - 'visual/cases/texas-holdem/snapshots/**'
+            zhajinhua:
+              - 'visual/cases/zhajinhua/snapshots/**'
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: animations
+        with:
+          token: ''
+          base: ${{ github.event.pull_request.base.sha }}
+          filters: |
+            app:
+              - 'visual/animations/{ambient,application,dialogs,search-prompt,skeleton,slot,slotPopups}.spec.ts'
+            texas:
+              - 'visual/animations/texas.spec.ts'
+            zhajinhua:
+              - 'visual/animations/zhajinhua.spec.ts'
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.e2e == 'true'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      expected_application_commit: ''
+      test_base: ${{ needs.changes.outputs.shared != 'true' && needs.changes.outputs.deleted != 'true' && github.event.pull_request.base.sha || '' }}
+    secrets: inherit
+
+  functional:
+    needs: changes
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.functional == 'true'
+    uses: ./.github/workflows/functional.yml
+    with:
+      expected_application_commit: ''
+      test_base: ${{ needs.changes.outputs.shared != 'true' && needs.changes.outputs.functional_manual != 'true' && needs.changes.outputs.deleted != 'true' && github.event.pull_request.base.sha || '' }}
+    secrets: inherit
+
+  interactions:
+    needs: changes
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.interactions == 'true' || needs.changes.outputs.freshchat == 'true'
+    uses: ./.github/workflows/interactions.yml
+    with:
+      expected_application_commit: ''
+      test_base: ${{ needs.changes.outputs.shared != 'true' && needs.changes.outputs.interactions_wide != 'true' && needs.changes.outputs.deleted != 'true' && github.event.pull_request.base.sha || '' }}
+      run_interactions: ${{ needs.changes.outputs.shared == 'true' || needs.changes.outputs.interactions == 'true' }}
+      run_freshchat: ${{ needs.changes.outputs.shared == 'true' || needs.changes.outputs.interactions_wide == 'true' || needs.changes.outputs.freshchat == 'true' }}
+    secrets: inherit
+
+  visual:
+    needs: changes
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.visual_suites != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.changes.outputs.shared == 'true' && '["all"]' || needs.changes.outputs.visual_suites) }}
+    uses: ./.github/workflows/visual.yml
+    with:
+      expected_application_commit: ''
+      suite: ${{ matrix.suite }}
+    secrets: inherit
+
+  animations:
+    needs: changes
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.animations_wide == 'true' || needs.changes.outputs.animation_suites != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON((needs.changes.outputs.shared == 'true' || needs.changes.outputs.animations_wide == 'true') && '["all"]' || needs.changes.outputs.animation_suites) }}
+    uses: ./.github/workflows/animations.yml
+    with:
+      expected_application_commit: ''
+      suite: ${{ matrix.suite }}
+    secrets: inherit

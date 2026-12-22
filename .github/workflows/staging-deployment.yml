@@ -4,11 +4,14 @@ name: H5 Release 构建验证
 on:
   push:
     branches: [master]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 * * *' # 马尼拉时间每日 03:17（master 成为默认分支时直接生效）
 
 permissions:
   contents: read
 
-# 每次 master push 只由此入口协调五组回归，包含部署记录和文档提交。
+# 每次 master push、手动和每日定时运行均协调五组全量回归。
 # 保留每次运行，账号并发锁继续由各套件管理。
 concurrency:
   group: h5-staging-deployment
@@ -18,6 +21,7 @@ concurrency:
 jobs:
   deployment:
     name: 确认 Release 版本
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     outputs:
       application_commit: ${{ steps.record.outputs.application_commit }}
@@ -72,3 +76,9 @@ jobs:
       expected_application_commit: ${{ needs.deployment.outputs.application_commit }}
       release_record: ${{ needs.deployment.outputs.release_record }}
     secrets: inherit
+  lint:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'push'
+    uses: ./.github/workflows/lint.yml
+  repository:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'push'
+    uses: ./.github/workflows/account-tools.yml

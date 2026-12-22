@@ -1,0 +1,41 @@
+# 每个筛选规则使用 predicate-quantifier: every。多个可选路径写在同一组花括号中。
+# 文档及本机单元测试不触发浏览器回归。
+e2e:
+  - 'e2e/*.spec.ts'
+functional:
+  - 'e2e/cases/*-*/**'
+  - '!**/*.md'
+  - '!**/*.test.ts'
+functional_manual:
+  - 'e2e/cases/{auth-007-auto-registration,club-001-create,club-002-create-and-dismiss-game,club-004-member-management,club-005-join-approval-invite,private-001-create-and-dismiss,private-003-join-created-room}/**'
+  - '!**/*.md'
+  - '!**/*.test.ts'
+interactions:
+  - 'e2e/interactions/**'
+  - '!**/*.md'
+  - '!**/*.test.ts'
+  - '!e2e/interactions/freshchat.spec.ts'
+interactions_wide:
+  - 'e2e/interactions/**'
+  - '!**/*.spec.ts'
+  - '!**/*.md'
+  - '!**/*.test.ts'
+freshchat:
+  - 'e2e/interactions/freshchat.spec.ts'
+animations_wide:
+  - 'visual/animations/snapshots/**'
+deleted:
+  - deleted: '**'
+# 未知路径、公共代码及配置变更触发全部浏览器回归。
+# 此处排除项应与上方已明确划分的路径保持一致。
+shared:
+  - '**'
+  - '!**/*.md'
+  - '!docs/**'
+  - '!**/*.test.{ts,mts,cts,js,mjs,cjs}'
+  - '!e2e/*.spec.ts'
+  - '!e2e/cases/*-*/**/test.spec.ts'
+  - '!e2e/interactions/**'
+  - '!visual/cases/{account,auth,club,game-record,hall,help,launch,message,private-room,wallet,texas-holdem,zhajinhua}/snapshots/**'
+  - '!visual/animations/{ambient,application,dialogs,search-prompt,skeleton,slot,slotPopups,texas,zhajinhua}.spec.ts'
+  - '!visual/animations/snapshots/**'

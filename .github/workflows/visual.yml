@@ -3,9 +3,13 @@ name: H5 画面回归测试
 
 # 使用 100 个 Web 专用账号的新凭据，保留账号并发锁并兼容旧分支继续运行。
 on:
-  pull_request:
   workflow_call:
     inputs:
+      suite:
+        description: 可选的测试套件，默认全部
+        required: false
+        type: string
+        default: all
       release_record:
         description: 本轮固定的 Release 发布记录
         required: false

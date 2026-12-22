@@ -1,7 +1,9 @@
+import type { Locator } from '@playwright/test';
 import { expect, test } from '../../helpers/diagnostic-test';
 import { expectBuildVersion } from '../../helpers/assertions';
 import { environment } from '../../helpers/environment';
 import { openHall, prepareContext, unique } from '../_shared/page';
+import './password-placeholder.scenario';
 
 const linkLanguages = [
   { code: 'es', locale: 'es-ES', label: '西班牙语', password: 'Inicia sesión con contraseña' },
@@ -95,43 +97,36 @@ test('AUTH-004：手机号登录选择国家区号并切换密码方式', /** �
   });
 });
 
-const passwordFormLanguages = ['es', 'ja', 'en', 'hi', 'pt', 'zh-Hans', 'zh-Hant'];
 
-test.describe('AUTH-004：窄屏电话密码登录协议不遮挡登录按钮', /** 七种语言分别使用独立的移动游客上下文。 */ () => {
-  test.skip(
-    /** 只在移动端验证 320×568 视口。
-     * @param fixtures - 当前项目的设备配置。 */
-    ({ isMobile }) => !isMobile,
-    '窄屏协议布局回归仅用于移动浏览器',
-  );
-  for (const language of passwordFormLanguages) {
-    test(`${language} 协议位于登录按钮下方`, /** 按游客真实登录路径验证两处布局边界。
-     * @param fixtures - 独立页面和上下文。 */ async ({ page, context }) => {
-      await page.setViewportSize({ width: 320, height: 568 });
-      await prepareContext(context);
-      await context.addInitScript(/** 加载本轮目标语言。
-       * @param code - 应用支持的语言代码。 */ (code) => localStorage.setItem('app.language.code.key', code), language);
-      await openHall(page);
-      if (environment.expectedBuildSha) {
-        await expectBuildVersion(page, environment.stagingUrl);
-      }
-      await (await unique(page, 'personal-house-join')).tap();
-      await (await unique(page, 'sign-in-button')).click();
-      await (await unique(page, 'password-sign-in-button')).press('Enter');
-      await expect(await unique(page, 'password-input')).toBeVisible();
-      await expect(await unique(page, 'sms-sign-in-button')).toBeVisible();
-      const agreement = await unique(page, 'user-agreement');
-      const signIn = await unique(page, 'sign-in-button');
-      await expect.poll(/** 检查协议顶部与按钮底部的实际间距。 */ async () => {
-        const agreementBounds = await agreement.boundingBox();
-        const signInBounds = await signIn.boundingBox();
-        if (!agreementBounds || !signInBounds) return Number.NEGATIVE_INFINITY;
-        return agreementBounds.y - signInBounds.y - signInBounds.height;
-      }, { message: `${language} 协议不得与登录按钮重叠` }).toBeGreaterThanOrEqual(-1);
-      await agreement.scrollIntoViewIfNeeded();
-      await expect(agreement).toBeInViewport();
-      await signIn.scrollIntoViewIfNeeded();
-      await expect(signIn).toBeInViewport();
-    });
+/**
+ * 测量两个可见元素在页面中的垂直间距。
+ * @param notice - Staging 提示及正式版链接。
+ * @param control - 登录表单控件。
+ */
+async function verticalGap(notice: Locator, control: Locator): Promise<number> {
+  const [noticeBox, controlBox] = await Promise.all([notice.boundingBox(), control.boundingBox()]);
+  if (!noticeBox || !controlBox) throw new Error('Staging 提示或登录控件缺少布局边界');
+  return noticeBox.y - (controlBox.y + controlBox.height);
+}
+
+test('AUTH-004：窄屏电话号码登录表单 Staging 提示不遮挡控件', /** 验证 320×568 游客私人房登录入口。
+ * @param root0 - 当前浏览器项目及需要的新页面与上下文。 */ async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, '本例验证触屏手机视口');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await prepareContext(context);
+  await openHall(page);
+  if (environment.expectedBuildSha) await expectBuildVersion(page, environment.stagingUrl);
+  await (await unique(page, 'personal-house-join')).tap();
+  await (await unique(page, 'sign-in-button')).tap();
+  const notice = await unique(page, 'switch-to-production-tip-container');
+  const layoutExpect = expect.configure({ soft: true });
+  for (const testId of ['sms-request-code-button', 'password-sign-in-button']) {
+    const control = await unique(page, testId);
+    await layoutExpect.poll(
+      /** 等待导航动画结束，检查 Staging 提示位于登录控件下方。 */ () => verticalGap(notice, control),
+      { message: `Staging 提示应位于 ${testId} 下方` },
+    ).toBeGreaterThanOrEqual(0);
   }
+  await notice.scrollIntoViewIfNeeded();
+  await expect(notice).toBeVisible();
 });

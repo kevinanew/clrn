@@ -32,7 +32,7 @@ E2E 和视觉 fixture 分别使用各自子项目的 Playwright 版本，复用�
 | 同上：`GET /v11/wallet/user/currency/{coin,diamond}/statement` | 钱包流水空态 | 仅 `wallet-empty`，绑定本轮 user；钱包余额仍真实 |
 | 同一流水接口 | 金币与钻石有数据截图 | `wallet-populated`，绑定本轮 user；`data/wallet-statements.json` 为每种币种提供四条逆序收支、连续余额、固定时间与备注；其他账号、写入和预检透传 |
 | 同上：`GET /v2/check_in/seven_day/{rule,current}` | 每日奖励已签到展示，不领取 | 仅 `daily-bonus`，规则数据文件和当天签到时间；保留日期文字稳定化 |
-| 同上：`/v10/club/application`、`/v10/buy_in/auditor/user/applications/pending` 空数组 | 全局压制通知状态 | 删除全局覆盖；仅分页用例需要时控制申请列表 |
+| 同上：`/v10/club/application`、`/v10/buy_in/auditor/user/applications/pending` 空数组 | 全局压制通知状态 | 删除全局覆盖；分页用例仅控制本账号申请列表，网络故障用例仅断开本账号 pending GET |
 | `cases/hall/walletPresentation.ts`：`PUT /v10/wallet/user` | 每日奖励救济金按钮固定展示 | 迁入 `daily-bonus` response hook；先获取真实成功钱包，仅改本人 coin 展示为 1000，保留钻石、身份、未知字段及失败响应，不修改服务端资产 |
 | `animations/applicationFixtures.ts`：`PUT /v2/building/rooms` | 邀请面板需要等待中的房间 | `invitation` + `invitation.json`；从真实成功的 `PUT /v10/house/user/user` 响应确认归属，兼容 GET；只处理该 house 的确切批次，不连接虚拟牌局或发送邀请 |
 | `animations/matchingFixtures.ts`：`POST /v1/hall_matching/{join,quit,keep_waiting}` | 匹配旋转弹窗，不进入真实队列 | `matching`；HTTP 和 Centrifuge method 9 RPC 都隔离，订阅与心跳透传 |
@@ -51,6 +51,7 @@ E2E 和视觉 fixture 分别使用各自子项目的 Playwright 版本，复用�
 | 位置／接口 | 场景、保留原因与隔离 |
 | --- | --- |
 | `network_faults.py`：大厅版本、登录密码、俱乐部列表断连及登录用户名存在检查 | 弱网错误恢复；仅登录失败场景固定“已存在”以避免注册；邮箱重复提交场景挂起邮箱存在性查询并隔离所有认证请求，其他登录保持真实 |
+| 同上：`GET /v10/buy_in/auditor/user/applications/pending` | `buy-in-pending-failure`；绑定本次实际登录账号且只断开该 GET，恢复场景后读取真实服务响应，其他账号、方法和预检透传 |
 | 同上：`GET /v10/club/search?keyword=…`、`PUT /v10/clubs` | 精确 GET 关键词与 PUT 虚拟俱乐部 ID 批次的只读命中卡片；功能和视觉共用，其他关键词、方法及预检透传 |
 | `visual/cases/club/mitmproxy/addon.py`：`GET /v10/club`、`PUT /v10/clubs`、`PUT /v2/building/rooms` | 牌局有数据场景保留原响应；已加入列表使用 `club-list-populated`，绑定本轮账号并返回三个虚拟俱乐部。资料、默认头像查询及空房间批次仅匹配虚拟标识，其他账号和请求透传；保留专用场景计数 |
 | `visual/cases/game-record/mitmproxy/{addon,data}.py`：`/v10/texas_holdem/user/user/game_records`、`/v11/game_log/user/play_session_record/recent` | 战绩新旧版、空／列表／分页／列表错误；仅本轮 user 与虚拟记录 |
