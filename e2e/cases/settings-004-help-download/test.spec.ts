@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../_shared/read-account-fixture';
-import { unique } from '../_shared/page';
+import { openHall, prepareContext, unique } from '../_shared/page';
+import { test as guestTest } from '../../helpers/diagnostic-test';
 import { goBack } from '../_shared/navigation';
 
 /**
@@ -63,3 +64,43 @@ test('SETTINGS-004：客服、常见问题与各平台下载帮助浏览', /** �
     });
   }
 });
+
+
+/**
+ * 使用真实 Tab 键定位帮助菜单入口，避免直接修改浏览器焦点。
+ * @param page - 执行浏览器键盘操作的页面。
+ * @param id - 帮助菜单入口标识。
+ */
+async function tabToHelpOption(page: Page, id: string) {
+  const option = await unique(page, id);
+  for (let count = 0; count < 30; count++) {
+    if (await option.evaluate(/** 检查当前浏览器实际焦点是否为目标入口。
+     * @param element - 目标菜单元素。 */ element => document.activeElement === element)) return option;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Tab 未能聚焦 ${id}`);
+}
+
+for (const [button, destination] of [
+  ['apple-button', 'apple_id_site_button'],
+  ['android-button', 'download-android-help-view'],
+  ['h5-button', 'h5-version-help-view'],
+  ['official_website-button', 'download-official-website-help-view'],
+]) {
+  guestTest(`SETTINGS-004：游客键盘激活下载帮助入口 ${button}`, /** 验证实际 Tab、空格与回车可打开各平台帮助内容。
+   * @param root0 - 当前调用提供的页面及浏览器上下文。 */ async ({ page, context }) => {
+    await prepareContext(context);
+    await openHall(page);
+    await (await unique(page, 'settings-tab')).click();
+    await openSetting(page, 'download-help');
+    for (const key of ['Space', 'Enter']) {
+      const option = await tabToHelpOption(page, button);
+      const role = await option.getAttribute('role');
+      await page.keyboard.press(key);
+      await expect(page.getByTestId(destination).filter({ visible: true })).toBeVisible();
+      expect(role).toBe('button');
+      await goBack(page);
+      await expect(await unique(page, 'download-help-list')).toBeVisible();
+    }
+  });
+}

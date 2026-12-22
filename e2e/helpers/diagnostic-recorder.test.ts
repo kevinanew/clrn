@@ -174,3 +174,12 @@ test('价格预检仅保留实际观察类别，未知关联不伪造标识', /*
   assert.deepEqual(diagnosticFields({ requestKind: 'private-secret', preflightAssociation: 'fake-id' }),
     { requestKind: 'unavailable', preflightAssociation: 'unavailable' });
 });
+
+test('TLS 钩子的固定失败分类及真实关联编号经过产物清理保持稳定', /** 验证 TLS 诊断白名单以及未知字段过滤。 */ () => {
+  const entry = { event: 'proxy.tls-failed', phase: 'tls-failed', source: 'upstream', operation: 'upstream-tls',
+    upstreamConnectionId: '11111111-1111-4111-8111-111111111111', node: diagnosticNode('api.fixture.invalid'),
+    connectionId: '22222222-2222-4222-8222-222222222222', elapsedMs: 700, reason: 'tls-certificate' };
+  assert.deepEqual(diagnosticFields(diagnosticFields({ ...entry, certificate: 'synthetic-secret' })), entry);
+  assert.equal(diagnosticFields({ reason: 'tls-connection-closed' }).reason, 'tls-connection-closed');
+  assert.equal(diagnosticFields({ reason: 'TLS failure synthetic-secret' }).reason, 'detail=withheld reason=request-failed');
+});

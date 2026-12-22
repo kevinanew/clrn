@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from mitmproxy import http
+from tls_connection_diagnostics import TlsConnections, tls_reason
 from account_connection_diagnostics import AccountConnections, RoomConnections, account_connection_fields, room_error_fields
 
 CONTROL_HOSTS = {'test-mitmproxy.invalid', 'fixtures-mitmproxy.invalid'}
@@ -178,6 +179,7 @@ class ConnectionDiagnostics:
         self.pending_prices = {}
         self.room_connections = RoomConnections()
         self.account_connections = AccountConnections()
+        self.tls_connections = TlsConnections()
 
     def server_event(self, event, data):
         """仅收集本任务 Release 目标的真实连接钩子，不记录其他目标或异常正文。"""
@@ -223,6 +225,27 @@ class ConnectionDiagnostics:
     def server_disconnected(self, data):
         """记录代理断开上游连接的事件。"""
         self.server_event('proxy.server-disconnected', data)
+        self.record_tls(self.tls_connections.disconnected(data.server, data.client, node_name))
+
+    def record_tls(self, entry):
+        """保存已脱敏的真实 TLS 钩子事件。"""
+        if entry is not None:
+            if len(self.events) == self.events.maxlen:
+                self.dropped += 1
+            self.events.append(entry)
+
+    def tls_start_server(self, data):
+        """观察真实上游 TLS 开始。"""
+        self.record_tls(self.tls_connections.start(data.conn, data.context.client, node_name))
+
+    def tls_established_server(self, data):
+        """观察真实上游 TLS 建立。"""
+        self.record_tls(self.tls_connections.finish('established', data.conn, data.context.client, node_name))
+
+    def tls_failed_server(self, data):
+        """观察真实 TLS 失败，拒绝输出原始错误。"""
+        self.record_tls(self.tls_connections.finish('failed', data.conn, data.context.client, node_name,
+                                                    reason=tls_reason(data.conn.error)))
 
     def record(self, event, flow, **fields):
         """限量保存当前流的安全诊断字段，并累计被丢弃的事件数。"""
@@ -260,8 +283,8 @@ class ConnectionDiagnostics:
             except Exception:
                 # 单个流已不可读时保留原事件与其他流，明确记录取证缺失。
                 unavailable += 1
-        events = [*self.events, *pending]
-        return {'events': events[-5000:], 'dropped': self.dropped + unavailable + max(0, len(events) - 5000)}
+        events = [*self.events, *pending, *self.tls_connections.snapshot()]
+        return {'events': events[-5000:], 'dropped': self.dropped + self.tls_connections.dropped + unavailable + max(0, len(events) - 5000)}
 
     def pending_price_entry(self, flow):
         """保留运行中的请求，未观察到响应时不得推断终态或状态码。"""

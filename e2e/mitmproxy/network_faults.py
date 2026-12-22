@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
 
 from mitmproxy import http
 from response_overrides import is_staging as is_staging_api
@@ -17,7 +18,9 @@ FAULT_PATHS = {
 RECONNECT_ROOM_ID = "reconnect-local-fixture-7452"
 RECONNECT_PATH = f"/v1/room/{RECONNECT_ROOM_ID}"
 RECONNECT_SCENARIOS = {"room-reconnect-failure", "room-reconnect-opening", "room-reconnect-closed"}
-SCENARIOS = (None, *FAULT_PATHS, "visual-stable", "club-search-result", "email-query-pending", *RECONNECT_SCENARIOS)
+BUY_IN_FAILURE = "buy-in-pending-failure"
+SCENARIOS = (None, *FAULT_PATHS, "visual-stable", "club-search-result", "email-query-pending",
+             BUY_IN_FAILURE, *RECONNECT_SCENARIOS)
 CLUB_SEARCH_KEYWORD = "VisualClubSearch"
 CLUB_SEARCH_ID = "12f2cb6e-9045-4910-b58a-7d3903f56a39"
 CLUB_SEARCH_RESULT = {
@@ -66,6 +69,7 @@ class NetworkFaults:
         """初始化token、scenario、intercepted_requests、proxied_requests、stabilized_requests等状态。"""
         self.token = os.environ["MITMPROXY_CONTROL_TOKEN"]
         self.scenario = None
+        self.buy_in_user_id = None
         self.intercepted_requests = 0
         self.proxied_requests = 0
         self.stabilized_requests = 0
@@ -80,13 +84,16 @@ class NetworkFaults:
         path = urlsplit(flow.request.path).path
         if flow.request.method == "POST" and path == "/scenario":
             try:
-                scenario = json.loads(flow.request.content)["scenario"]
+                payload = json.loads(flow.request.content)
+                scenario = payload["scenario"]
                 if scenario not in SCENARIOS:
                     raise ValueError("Unknown scenario")
+                buy_in_user_id = self.read_buy_in_user_id(scenario, payload)
             except (ValueError, KeyError, TypeError):
                 flow.response = http.Response.make(400, b"Invalid scenario")
                 return
             self.scenario = scenario
+            self.buy_in_user_id = buy_in_user_id
             if scenario is not None:
                 self.intercepted_requests = 0
                 self.club_search_requests = 0
@@ -111,8 +118,20 @@ class NetworkFaults:
         flow.response = json_response(flow, {"ok": True, "result": {"is_existed": True}})
         return True
 
-    def matches_fault(self, url):
+    @staticmethod
+    def read_buy_in_user_id(scenario, payload):
+        """失败场景须绑定实际已登录账号，拒绝无效账号。"""
+        if scenario == BUY_IN_FAILURE:
+            user_id = payload["userId"]
+            if not isinstance(user_id, str):
+                raise TypeError("Invalid user id")
+            return str(UUID(user_id))
+        return None
+
+    def matches_fault(self, url, method):
         """按场景路径与必要查询参数判断请求是否应注入故障。"""
+        if self.scenario == BUY_IN_FAILURE:
+            return method == "GET" and url.path == f"/v10/buy_in/auditor/{self.buy_in_user_id}/applications/pending"
         if url.path != FAULT_PATHS.get(self.scenario):
             return False
         if self.scenario == "club-failure":
@@ -197,7 +216,7 @@ class NetworkFaults:
         if flow.request.method == "OPTIONS":
             return
         if (await self.isolate_email_authentication(flow, url) or
-                self.mock_existing_username(flow, url.path) or not self.matches_fault(url)):
+                self.mock_existing_username(flow, url.path) or not self.matches_fault(url, flow.request.method)):
             return
         self.intercepted_requests += 1
         if self.scenario == "hall-timeout" and self.intercepted_requests == 1:

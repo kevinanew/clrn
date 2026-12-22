@@ -132,7 +132,7 @@ function safeDiagnosticReason(value) {
     const safe = reviewedRequestMessage(value);
     if (safe) return safe;
     if (/^detail=withheld reason=(?:request-failed|timeout|connection-failed|aborted)$/.test(value)) return value;
-    if (['timeout', 'connection-failed', 'detail-withheld', 'aborted', 'request-failed', 'http2-stream-cancelled'].includes(value)) return value;
+    if (['timeout', 'connection-failed', 'detail-withheld', 'aborted', 'request-failed', 'http2-stream-cancelled', 'tls-certificate', 'tls-connection-closed', 'tls-connection-reset'].includes(value)) return value;
     if (/^(?:net::ERR_(?:ABORTED|CONNECTION_(?:CLOSED|RESET|REFUSED)|TIMED_OUT|NAME_NOT_RESOLVED)|unknown)$/.test(value)) return value;
   }
   return `detail=withheld reason=${requestFailureReason(value)}`;
