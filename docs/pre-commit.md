@@ -67,13 +67,16 @@ GitHub 收到跳过标记时工作流本身可能不启动，合并前必须核�
 
 | 入口 | lint / account-tools | E2E / 功能 / 交互 | 视觉 / 动画 |
 | --- | --- | --- | --- |
-| PR（任意文件） | 运行 | 运行 | 运行 |
-| 非 master 分支 push（任意文件） | 运行 | 运行 | 保留 PR 入口 |
+| PR（任意文件） | 运行 | 按变更范围运行 | 按变更范围运行 |
+| 非 master 分支 push（任意文件） | 运行 | 由 PR 入口统一触发 | 由 PR 入口统一触发 |
 | master push（代码、文档、部署记录、混合变更） | 运行 | 协调工作流调用一次 | 协调工作流调用一次 |
 | 手动运行单套件 | 保留 | 保留 | 保留 |
 
 `master` push 统一由 `staging-deployment.yml` 校验触发提交的固定 Release 后调用五组套件；每次 push 不会因部署记录与其他文件混合而重复执行同一套件。
-分支 push 和 PR 是不同 GitHub 事件，保留原有分支 push 检查，同时 PR 自身也有检查。
+PR 的浏览器回归由 `pr-regression.yml` 统一协调，文件范围由 `dorny/paths-filter` 和 `.github/filters/pr-regression.yml` 定义。
+独立测试文件使用 Playwright 的 `--only-changed`；删除测试运行对应完整套件。案例辅助代码可能跨套件被引用，按公共代码保守处理。
+视觉基准和明确的动画测试按应用、德州、拼三张选择套件，公共代码、配置或未知路径触发五组完整回归。
+纯文档及独立本机单元测试文件仍执行基础检查，无需额外浏览器回归。创建数据的功能场景保持原有手动验收方式。
 
 ### 核对最新提交的 Actions 运行
 
@@ -84,7 +87,7 @@ head=$(gh pr view 123 --json headRefOid --jq .headRefOid)
 gh run list --commit "$head" --limit 30 --json event,name,status,conclusion,url
 ```
 
-PR 应有五组 H5 回归和两组基础检查，非 master 分支 push 的独立运行也会出现在结果中。
+PR 应有两组基础检查及 H5 PR 按变更回归协调工作流；在协调运行中核对范围识别、所需套件结果和跳过的套件。
 合并后对 master 提交执行同样查询，默认应有两组基础检查及 `H5 Release 构建验证` 协调工作流。
 五组 H5 回归属于该协调运行，打开其运行链接检查实际套件结果、固定 Release 和应用 SHA。
 若仍在排队、部分失败或缺少应有运行，持续等待或处理失败，旧 HEAD 的成功结果不能作为新 HEAD 的验收依据。
