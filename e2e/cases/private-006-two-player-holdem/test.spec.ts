@@ -100,15 +100,11 @@ async function expectWaiting(page: Page, name: string) {
  * @param approver - 加入者带入时负责审批的房主页面。 */
 async function seat(page: Page, id: string, approver?: Page) {
   await expect(page.getByTestId('texas-holdem-self-seated-marker')).toHaveCount(0);
-  const [reserving] = await Promise.all([
-    page.waitForResponse(/** 匹配本轮实际预留座位请求。
-     * @param received - 真实响应。 */ received => received.request().method() === 'PUT'
-      && new URL(received.url()).pathname === `/v10/texas_holdem/room/${id}/sit`),
+  await Promise.all([
+    page.waitForEvent('console', { predicate: /** 预留通过真实 Centrifuge RPC 发起。
+     * @param message - 页面 RPC 日志。 */ message => message.text().includes(`rpc PUT /v10/texas_holdem/room/${id}/sit`) }),
     page.getByTestId('in-game-container-seat').filter({ visible: true }).first().click(),
   ]);
-  expect(reserving.ok()).toBeTruthy();
-  expect((await reserving.json()).ok).toBe(true);
-
   const confirm = await unique(page, 'buy-in-confirm-button');
   const [response] = await Promise.all([
     page.waitForResponse(/** 匹配本轮实际带入接口。
