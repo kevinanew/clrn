@@ -85,8 +85,8 @@ async function run() {
     || accounts.some(/** 检查账号池凭据是否缺失、超长或包含不支持的控制字符。
  * @param account - 当前操作使用的 account。 */ account => typeof account.username !== 'string' || !account.username
       || typeof account.password !== 'string' || !account.password
-      // H5 密码框最多接收 20 个字符；更长的密码虽然可走 API 登录，界面会截断。
-      || account.password.length > 20 || /[\r\n\0]/.test(account.password)
+      // H5 登录密码框最多接收 19 个字符；更长的密码虽然可走 API 登录，界面会截断。
+      || account.password.length > 19 || /[\r\n\0]/.test(account.password)
       || typeof account.userId !== 'string' || !account.userId)
     || new Set(accounts.map(/** 将当前条目映射为`account.username.toLowerCase()`。
  * @param account - 当前操作使用的 account。 */ account => account.username.toLowerCase())).size !== accounts.length) {

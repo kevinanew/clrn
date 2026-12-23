@@ -21,9 +21,9 @@ async function fixture(t, usernames = ['parallel01', 'parallel02']) {
   const directory = await mkdtemp(join(tmpdir(), 'clrn-account-lock-test-'));
   const pool = join(directory, 'accounts.json');
   await writeFile(pool, JSON.stringify({
-    accounts: usernames.map(/** 将当前条目映射为`{ username, password: 'mock-password', userId: '11111111-2222-4333-8444-555555555555', }`。
+    accounts: usernames.map(/** 将当前条目映射为`{ username, password: 'mock-password123456', userId: '11111111-2222-4333-8444-555555555555', }`。
  * @param username - 当前操作使用的 username。 */ username => ({
-      username, password: 'mock-password', userId: '11111111-2222-4333-8444-555555555555',
+      username, password: 'mock-password123456', userId: '11111111-2222-4333-8444-555555555555',
     })),
   }), { mode: 0o600 });
   t.after(/** 账号运行器测试结束后删除临时目录。 */ () => rm(directory, { recursive: true, force: true }));
@@ -142,7 +142,7 @@ test('同一用户名的大小写变体不能作为两个账号分配', { timeou
 test('超过 H5 输入长度的密码在启动测试前被拒绝且不泄露', /** 验证超过 H5 输入长度的密码在启动测试前被拒绝且不泄露。
  * @param t - 当前测试的生命周期与替换接口。 */ async t => {
   const { pool } = await fixture(t, ['parallel01']);
-  const password = 'SensitivePasswordTooLong';
+  const password = 'SensitivePassword123';
   await writeFile(pool, JSON.stringify({ accounts: [{ username: 'parallel01', password, userId: 'mock-user' }] }));
   const run = launch(t, pool, [process.execPath, '-e', 'console.log("SHOULD_NOT_START")']);
   const result = await run.finished;

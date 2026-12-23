@@ -86,7 +86,7 @@ export function ciAccountCredentials(serialized, username) {
   for (const account of pool.accounts) {
     if (!ciAccounts.includes(account?.username) || seen.has(account.username)
       || account.status !== 'ready' || typeof account.password !== 'string'
-      || !account.password.trim() || account.password.length > 20 || /[\r\n\0]/.test(account.password)) {
+      || !account.password.trim() || account.password.length > 19 || /[\r\n\0]/.test(account.password)) {
       throw new Error('CI Secret 包含重复、未就绪或无效凭据；请核对账号池备份。');
     }
     seen.add(account.username);

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { prepareTestAccountCoins, readTestingApiToken } from './prepare-test-account.mjs';
 
 const userId = '11111111-2222-4333-8444-555555555555';
-const account = { username: 'parallel01', password: 'private-password', userId };
+const account = { username: 'parallel01', password: 'private-password123', userId };
 const token = 'private-testing-token';
 const session = { user_id: userId, username: account.username,
   api_token: { token_type: 'Bearer', access_token: 'private-session-token' } };
@@ -78,7 +78,7 @@ test('缺少令牌或无效凭据时不发请求', /** 验证缺少令牌或无�
     await assert.rejects(prepareTestAccountCoins(account, invalidToken), /缺少 TESTING_API_TOKEN/);
   }
   for (const invalidAccount of [undefined, {}, { ...account, username: '../other' },
-    { ...account, password: '' }, { ...account, password: 'x'.repeat(21) }, { ...account, password: 'secret\n' }]) {
+    { ...account, password: '' }, { ...account, password: 'x'.repeat(20) }, { ...account, password: 'secret\n' }]) {
     await assert.rejects(prepareTestAccountCoins(invalidAccount, token), /凭据无效/);
   }
   assert.equal(calls.length, 0);

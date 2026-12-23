@@ -96,7 +96,7 @@ test('动画单套件筛选保留账号槽位，调度入口支持选择且拒�
 });
 
 test('凭据按公开账号名读取，不依赖 Secret 排序，错误不包含密码', /** 验证凭据按公开账号名读取，不依赖 Secret 排序，错误不包含密码。 */ () => {
-  const password='SensitiveTest1234';
+  const password='SensitiveTest123456';
   const accounts=ciAccounts.map(/** 将当前条目映射为`{username,password,status:'ready'}`。
  * @param username - 当前操作使用的 username。 */ username=>({username,password,status:'ready'}));
   assert.deepEqual(ciAccountCredentials(JSON.stringify({accounts:[...accounts].reverse()}),ciAccounts[5]),{username:ciAccounts[5],password});
@@ -105,9 +105,9 @@ test('凭据按公开账号名读取，不依赖 Secret 排序，错误不包含
     JSON.stringify({accounts:accounts.map(/** 将当前条目映射为`i===0?{...a,status:'registered'}:a`。
  * @param a - 当前操作使用的 a。
  * @param i - 当前生成项的索引。 */ (a,i)=>i===0?{...a,status:'registered'}:a)}),
-    JSON.stringify({accounts:accounts.map(/** 将当前条目映射为`i===0?{...a,password:'x'.repeat(21)}:a`。
+    JSON.stringify({accounts:accounts.map(/** 将当前条目映射为`i===0?{...a,password:'x'.repeat(20)}:a`。
  * @param a - 当前操作使用的 a。
- * @param i - 当前生成项的索引。 */ (a,i)=>i===0?{...a,password:'x'.repeat(21)}:a)}),
+ * @param i - 当前生成项的索引。 */ (a,i)=>i===0?{...a,password:'x'.repeat(20)}:a)}),
     JSON.stringify({accounts:accounts.map(/** 将当前条目映射为`i===0?{...a,password:'injected\nKEY=value'}:a`。
  * @param a - 当前操作使用的 a。
  * @param i - 当前生成项的索引。 */ (a,i)=>i===0?{...a,password:'injected\nKEY=value'}:a)})]) {

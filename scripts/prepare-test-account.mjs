@@ -69,7 +69,7 @@ async function requestJson(path, method, body, headers, operation) {
 export async function prepareTestAccountCoins(account, token) {
   if (typeof token !== 'string' || !token.trim()) throw new Error('缺少 TESTING_API_TOKEN');
   if (typeof account?.username !== 'string' || !/^[a-zA-Z0-9.]{6,30}$/.test(account.username)
-    || typeof account.password !== 'string' || !account.password || account.password.length > 20
+    || typeof account.password !== 'string' || !account.password || account.password.length > 19
     || /[\r\n\0]/.test(account.password)) throw new Error('测试账号凭据无效');
   const login = await requestJson('/public/v10/user/login/username/password', 'POST', {
     username: account.username, password: account.password, device_id: randomUUID(),
