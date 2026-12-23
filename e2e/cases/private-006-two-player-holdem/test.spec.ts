@@ -7,6 +7,7 @@ import { clickWithBackgroundClubNotice } from '../_shared/navigation';
 import { readDiamondBalance } from '../_shared/provision';
 import { readTestApiToken, setCreationDiamondBalance } from '../_shared/test-wallet';
 import { type Session } from '../_shared/auth';
+import { expectSettled } from './settlement';
 
 const settlement = 'texas-holdem-game-settlement-marker';
 
@@ -39,7 +40,12 @@ test('两个真实账号同桌入座并完成一手德州', { tag: '@creates-dat
       await capture(page, joining.page, 'both-seated');
     });
     await test.step('房主开始计时，实际操作并观察首手结算', /** 验证完成一手真实游戏。 */ async () => {
-      await finishHand(page, joining.page);
+      const game = await finishHand(page, joining.page, room.id!);
+      const actor = game.hostActed ? newAccount.userId : joining.userId;
+      const origin = new URL(room.cleanupUrl!).origin;
+      await Promise.all([expectSettled(page, newAccount, joining.userId, origin, game.id, actor),
+        expectSettled(joining.page, joining, newAccount.userId, origin, game.id, actor)]);
+      await capture(page, joining.page, 'settlement-confirmed');
     });
   } finally {
     try { await guest?.context.close(); }
@@ -129,22 +135,37 @@ async function expectPlayers(page: Page, own: string, other: string) {
   await expect(page.getByTestId('texas-holdem-self-seated-marker')).toBeVisible();
 }
 
-/** 通过首位玩家真实弃牌结束单挑首手，双方必须收到结算状态。
+/** 通过首位玩家真实弃牌结束单挑首手，并等待双方下一手就绪。
  * @param host - 房主页面。
- * @param guest - 加入者页面。 */
-async function finishHand(host: Page, guest: Page) {
+ * @param guest - 加入者页面。
+ * @param roomId - 真实房间 UUID。 */
+async function finishHand(host: Page, guest: Page, roomId: string) {
   await (await unique(host, 'texas-holdem-start-room-timer-button')).click();
   const hostFold = host.getByTestId('texas-holdem-operation-button-fold').filter({ visible: true });
   const guestFold = guest.getByTestId('texas-holdem-operation-button-fold').filter({ visible: true });
   const actor = await Promise.any([
-    hostFold.waitFor({ state: 'visible', timeout: 60_000 }).then(/** 第一个真实行动者。 */ () => hostFold),
-    guestFold.waitFor({ state: 'visible', timeout: 60_000 }).then(/** 第一个真实行动者。 */ () => guestFold),
+    hostFold.waitFor({ state: 'visible', timeout: 60_000 }).then(/** 第一个真实行动者。 */ () => ({ page: host, button: hostFold })),
+    guestFold.waitFor({ state: 'visible', timeout: 60_000 }).then(/** 第一个真实行动者。 */ () => ({ page: guest, button: guestFold })),
   ]);
   await capture(host, guest, 'first-hand');
-  await actor.click();
-  await Promise.all([expect(host.getByTestId(settlement)).toHaveCount(1, { timeout: 30_000 }),
-    expect(guest.getByTestId(settlement)).toHaveCount(1, { timeout: 30_000 })]);
-  await capture(host, guest, 'settlement');
+  const prefix = `rpc PUT /v10/texas_holdem/room/${roomId}/game/`;
+  const [message] = await Promise.all([
+    actor.page.waitForEvent('console', { predicate: /** 真实弃牌 RPC。
+     * @param log - 页面实际日志。 */ log => log.text().includes(prefix) && log.text().includes('/fold ') }),
+    actor.button.click(),
+  ]);
+  const id = message.text().split(prefix)[1].split('/fold')[0];
+  expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  await Promise.all([readyForNextHand(host, prefix), readyForNextHand(guest, prefix)]);
+  return { id, hostActed: actor.page === host };
+}
+
+/** 等待当前玩家结束本手后重新向服务器发出就绪请求。
+ * @param page - 当前玩家页面。
+ * @param prefix - 本轮准确房间的 RPC 路径。 */
+async function readyForNextHand(page: Page, prefix: string) {
+  await page.waitForEvent('console', { timeout: 30_000, predicate: /** 下一手真实就绪请求。
+   * @param log - 页面实际日志。 */ log => log.text().includes(`${prefix}00000000-0000-0000-0000-000000000000/player/ready`) });
 }
 
 /** 保存实际双端屏幕以供核查。
