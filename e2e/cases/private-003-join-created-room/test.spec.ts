@@ -1,4 +1,4 @@
-import { readCreatedRoom } from '../_shared/created-resource';
+import { createPrivateHoldem, readCreatedRoom } from '../_shared/created-resource';
 import { test, expect } from '../_shared/creation-account-fixture';
 import { createSecondAccount } from '../_shared/second-account';
 import { unique } from '../_shared/page';
@@ -18,13 +18,7 @@ test('第二账号通过真实房号加入新建私人牌局', { tag: '@creates-
     await test.step('房主创建等待开始的私人牌局并读取其真实房号', /** 执行房主创建等待开始的私人牌局并读取其真实房号。 */ async () => {
       expect(before).toBeGreaterThanOrEqual(10);
       await clickWithBackgroundClubNotice(page, 'private-room-tab', 3);
-      await clickWithBackgroundClubNotice(page, 'create-game-button', 3);
-      await clickWithBackgroundClubNotice(page, 'game-type-button-texas_react_native', 3);
-      await (await unique(page, 'room-name-input')).fill(name);
-      const creating = page.waitForResponse(/** 匹配POST `/v3/pay_action/do` 的响应，避免捕获其他请求。
- * @param response - 当前收到的接口响应。 */ response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname === '/v3/pay_action/do', { timeout: 60_000 });
-      const [response] = await Promise.all([creating, clickWithBackgroundClubNotice(page, 'creat-room-button', 3)]);
+      const response = await createPrivateHoldem(page, name);
       await readCreatedRoom(response, /** 保存本次房间用于后续精确清理。
        * @param room - 本次成功创建的房间。 */ room => {
         roomId = room.id;

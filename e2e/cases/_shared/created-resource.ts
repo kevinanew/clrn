@@ -1,4 +1,6 @@
-import { expect, type Response } from '@playwright/test';
+import { expect, type Page, type Response } from '@playwright/test';
+import { clickWithBackgroundClubNotice } from './navigation';
+import { unique } from './page';
 
 /**
  * 兼容创建俱乐部响应的两个既有字段名。
@@ -64,4 +66,20 @@ export function expectCreatedRoom(response: Response, body: any, roomId: string 
   expect(response.ok()).toBeTruthy();
   expect(body.ok).toBe(true);
   expect(roomId, '创建成功应返回真实room_id').toBeTruthy();
+}
+
+/** 从私人房入口创建默认德州牌局并捕获真实响应。
+ * @param page - 房主页面。
+ * @param name - 本例房名。
+ * @param configure - 可选的真实建房设置操作。 */
+export async function createPrivateHoldem(page: Page, name: string, configure?: (page: Page) => Promise<void>) {
+  await clickWithBackgroundClubNotice(page, 'create-game-button', 3);
+  await clickWithBackgroundClubNotice(page, 'game-type-button-texas_react_native', 3);
+  await (await unique(page, 'room-name-input')).fill(name);
+  await configure?.(page);
+  const creating = page.waitForResponse(/** 匹配真实创建请求。
+   * @param response - 浏览器响应。 */ response => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === '/v3/pay_action/do', { timeout: 60_000 });
+  const [response] = await Promise.all([creating, clickWithBackgroundClubNotice(page, 'creat-room-button', 3)]);
+  return response;
 }
