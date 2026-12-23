@@ -45,8 +45,15 @@ test('share link confirmation dialog enter and exit', /** 验证分享链接确�
   // “分享来玩”在设置列表下方，准备阶段用正常点击自动滚动到入口。
   await visible(page, 'share-app').click();
   await expect(visible(page, 'share-button')).toBeVisible();
+  // Chromium 在冻结时钟下需要明确授权，应用写入真实剪贴板成功才会显示确认框。
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+  const expectedUrl = await visible(page, 'url-text').innerText();
+  expect(expectedUrl).toMatch(/^https?:\/\//);
   await exercisePopup(page, info, { name: 'share-link-confirmation', target: page.getByTestId('share-app-content'),
     clip: { x: 0, y: 0, ...page.viewportSize()! },
     open: /** 复制到当前测试浏览器的剪贴板并打开确认框。 */ () => press(page, 'share-button'),
+    afterEntrance: /** 验证确认框出现时实际剪贴板已包含分享地址。 */ async () => {
+      expect(await page.evaluate(/** 读取真实浏览器剪贴板。 */ () => navigator.clipboard.readText())).toBe(expectedUrl);
+    },
     close: /** 关闭真实 Dialog。 */ () => press(page, 'confirm-button') });
 });

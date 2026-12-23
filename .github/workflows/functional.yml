@@ -118,6 +118,10 @@ jobs:
         env:
           FUNCTIONAL_SCOPE: ${{ inputs.scope || 'existing' }}
           TEST_BASE: ${{ inputs.test_base }}
+          # Git 子进程仅信任本次 checkout，避免容器内所有权不一致。
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: ${{ github.workspace }}
         run: |
           if [ "$FUNCTIONAL_SCOPE" = all ]; then
             node ../scripts/with-release-web-server.mjs npm run test:functional
