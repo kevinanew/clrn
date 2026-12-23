@@ -14,6 +14,7 @@ import { installCardSpriteDiagnostics, observeCardSpriteClockControl, saveCardSp
 import { useNormalCardSpriteClock, type CardSpriteClock } from './cardSpriteClock';
 import { completedRoomPreflight, type ProxySnapshot } from './roomPreflight';
 import { requestFailure } from '../src/support/requestError';
+import { seatGuideVideoOptions, startSeatGuideDiagnostic } from './seatGuideDiagnostic';
 
 export type TableSession = { page: Page; roomId: string; self: string; clip: CaptureArea };
 
@@ -113,9 +114,10 @@ export async function withTable(browser: Browser, info: TestInfo, game: 'texas' 
   const viewport = info.project.use.viewport!;
   const context = await browser.newContext({ viewport, locale: 'en-US', deviceScaleFactor: 1,
     proxy: { server: proxy.server, bypass: '<-loopback>' }, ignoreHTTPSErrors: true,
-    reducedMotion: 'no-preference' });
+    reducedMotion: 'no-preference', ...seatGuideVideoOptions(info, viewport) });
   bindScenarioProxy(context, proxy.network);
   const page = await context.newPage();
+  startSeatGuideDiagnostic(page, info);
   prepareTableClock(page, options.clock);
   const registration: { room?: RoomSession } = {};
   const diagnostics = await installConnectionDiagnostics(context, page, info, proxy);

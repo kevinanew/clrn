@@ -16,7 +16,7 @@ permissions:
 # 每四小时由 main 的定时入口调度 master；手动触发可强制全量。
 # 保留正在运行的回归，只保留最新的待执行回归，避免积压旧版本。
 concurrency:
-  group: h5-staging-deployment
+  group: ${{ github.ref_name == 'master' && 'h5-staging-deployment' || 'clrn-262-seat-guide-diagnostic' }}
   cancel-in-progress: false
   queue: single
 
@@ -126,3 +126,11 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run_full == 'true'
     uses: ./.github/workflows/account-tools.yml
+  historical-seat-guide-diagnostic:
+    name: Historical zhajinhua panels diagnostic
+    if: github.ref == 'refs/heads/diagnostic/262-seat-guide-video-186' && inputs.scheduled == false
+    uses: ./.github/workflows/seat-guide-262-diagnostic.yml
+    with:
+      suite: zhajinhua
+      expected_application_commit: 685ae329a8f0831fcc0e908edcaf19580280b1f4
+    secrets: inherit

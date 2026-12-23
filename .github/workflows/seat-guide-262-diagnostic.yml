@@ -1,0 +1,186 @@
+# 每个浏览器任务使用固定 Release 包启动独立服务器，账号锁继续隔离共享后端。
+name: Historical seat-guide diagnostic 262
+
+# 使用 100 个 Web 专用账号的新凭据，保留账号并发锁并兼容旧分支继续运行。
+on:
+  workflow_call:
+    inputs:
+      suite:
+        description: 可选的测试套件，默认全部
+        required: false
+        type: string
+        default: all
+      release_record:
+        description: 本轮固定的 Release 发布记录
+        required: false
+        type: string
+      expected_application_commit:
+        required: true
+        type: string
+      card_sprite_control:
+        description: 额外运行独立新页面的冻结与正常时间图集取证
+        required: false
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 需要验证的动画套件
+        type: choice
+        options: [all, app, texas, zhajinhua]
+        default: all
+      update_snapshots:
+        description: 生成候选基准并连续比较三次（只上传测试产物，不自动提交）
+        type: boolean
+        default: false
+      expected_application_commit:
+        description: 本轮需要验证的 staging 应用完整提交编号
+        type: string
+        required: true
+      release_record:
+        description: 可选的固定历史 Release 发布记录 JSON（仍校验提交、大小和摘要）
+        type: string
+        required: false
+      card_sprite_control:
+        description: 额外运行独立新页面的冻结与正常时间图集取证（选择 texas 或 all）
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  accounts:
+    name: 分配动画测试账号
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: 配置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: 规划动画测试账号
+        id: plan
+        env:
+          CI_ANIMATION_SUITE: ${{ inputs.suite || 'all' }}
+        run: |
+          matrix_output=$(mktemp)
+          GITHUB_OUTPUT="$matrix_output" node scripts/plan-ci-accounts.mjs animations
+          matrix=$(sed -n 's/^matrix=//p' "$matrix_output" | jq -c '.include |= map(select(.part == "panels"))')
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+  animations:
+    needs: accounts
+    name: 动画关键帧 (${{ matrix.suite }}/${{ matrix.part }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.accounts.outputs.matrix) }}
+    concurrency:
+      group: h5-staging-account-${{ matrix.account }}
+      cancel-in-progress: false
+      queue: max
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-jammy
+    env:
+      CI: 'true'
+      CLRN_SEAT_GUIDE_DIAGNOSTIC: 'true'
+      VISUAL_SUITE: ${{ matrix.suite }}
+      ANIMATION_PART: ${{ matrix.part }}
+      CLRN_EXPECTED_APPLICATION_COMMIT: ${{ inputs.expected_application_commit || '' }}
+      TESTING_API_TOKEN: ${{ secrets.TESTING_API_TOKEN }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: 配置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: 注入本任务独占的测试账号
+        env:
+          CLRN_CI_ACCOUNT: ${{ matrix.account }}
+          CLRN_CI_TEST_ACCOUNTS: ${{ secrets.CLRN_CI_TEST_ACCOUNTS_V3 }}
+        run: node scripts/configure-ci-account.mjs
+      - name: 安装锁定的测试依赖
+        run: |
+          npm ci
+          corepack enable
+          corepack prepare pnpm@11.13.0 --activate
+          cd visual
+          pnpm install --frozen-lockfile
+      - name: 配置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 安装网络场景代理
+        run: |
+          python -m venv e2e/.venv
+          e2e/.venv/bin/python -m pip install -r e2e/mitmproxy/requirements.txt
+      - name: 检查应用场景与消息夹具
+        if: matrix.suite == 'app' && matrix.part == 'application'
+        run: e2e/.venv/bin/python -m unittest discover -s e2e/mitmproxy -v
+      - name: 检查 TypeScript
+        run: npm run typecheck
+      - name: 检查德州房间规则读取边界
+        if: matrix.suite == 'texas' && matrix.part == 'social'
+        run: e2e/.venv/bin/python -m unittest discover -s visual/cases/texas-holdem/mitmproxy -v
+      - name: 验证底部弹层的文档和应用壳滚动锁定
+        if: matrix.suite == 'app' && matrix.part == 'application'
+        run: node --import tsx --test visual/animations/bottomSheetScroll.browser.ts visual/animations/renderReadiness.browser.ts
+      - name: 验证诊断脱敏及失败超时收尾
+        if: matrix.suite == 'app' && matrix.part == 'application'
+        run: node --import tsx --test e2e/helpers/ci-diagnostics.browser.ts
+      - name: 验证取消响应晚到时的弹层退场及失败边界
+        if: matrix.suite == 'app' && matrix.part == 'application'
+        run: node --import tsx --test visual/animations/popups.browser.ts
+      - name: 验证老虎机横幅起点与余额遮罩
+        if: matrix.suite == 'app' && matrix.part == 'ui'
+        run: node --import tsx --test visual/animations/slotBannerPreparation.browser.ts visual/animations/walletMask.browser.ts
+      - name: 验证拼三张空座引导循环起点
+        if: matrix.suite == 'zhajinhua' && matrix.part == 'panels'
+        run: node --import tsx --test visual/animations/seatGuideReadiness.browser.ts
+      - name: 验证关键帧差异汇总、牌面就绪、素材定位与续时准备
+        if: matrix.suite == 'texas' && matrix.part == 'gameplay'
+        run: node --import tsx --test visual/animations/timeline.browser.ts visual/animations/timelineClock.browser.ts visual/animations/cardSpriteReadiness.browser.ts visual/animations/cardSpriteDiagnostics.browser.ts visual/animations/cardSpriteClock.browser.ts visual/animations/cardSpriteLoader.browser.ts visual/animations/cardSpriteHistory.browser.ts visual/animations/playerAnimationAsset.browser.ts visual/animations/renewReadiness.browser.ts visual/animations/leaderboardReadiness.browser.ts visual/animations/playerProfileReadiness.browser.ts visual/animations/tableConnection.browser.ts
+      - name: 验证删房失败诊断的脱敏和原始错误保留
+        if: matrix.suite == 'texas' && matrix.part == 'table'
+        run: node --import tsx --test visual/src/support/roomRejectionDiagnostics.test.ts
+      - name: 验证价格错误停止素材截图并保留真实失败
+        if: matrix.suite == 'texas' && matrix.part == 'social'
+        run: node --import tsx --test visual/animations/priceAlert.browser.ts
+      - name: 准备本轮 Release 构建包
+        id: release
+        uses: ./.github/actions/prepare-release-web
+        with:
+          release-record: ${{ inputs.release_record || '' }}
+          expected-application-commit: ${{ inputs.expected_application_commit || '' }}
+          github-token: ${{ github.token }}
+      - name: Install video redaction tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq ffmpeg openssl fonts-noto-cjk
+      - name: 连续三次比较手机和桌面动画关键帧
+        working-directory: visual
+        run: node ../scripts/with-release-web-server.mjs pnpm run test:animations:ci --repeat-each=3
+      - name: Prepare reviewable redacted evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/seat-guide-public"
+          python3 .github/diagnostic-262-evidence.py "$RUNNER_TEMP/seat-guide-private" "$RUNNER_TEMP/seat-guide-public"
+      - name: Upload explicit safe diagnostics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seat-guide-262-safe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seat-guide-public/
+          if-no-files-found: warn
+          retention-days: 3
