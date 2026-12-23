@@ -4,6 +4,7 @@ import { exerciseTablePopup as exercisePopup } from './popups';
 import { captureTimeline, settleAnimations, type CaptureArea } from './timeline';
 import { openRenewPopup } from './renewReadiness';
 import { waitForSeatGuideStart } from './seatGuideReadiness';
+import { observeLeaderboardWait } from './leaderboardDiagnostic';
 
 /**
  * 通过所属弹层的真实遮罩关闭，避免误点其他历史面板。
@@ -108,12 +109,14 @@ async function captureDirectPanels(page: Page, info: TestInfo, game: 'texas' | '
       open: /** 点击真实入口；排行榜完成请求后再采样动画，避免网络快慢决定“加载中”画面。 */ async () => {
         await press(page, panel.open);
         if (panel.name === 'leaderboard') {
-          await expect.poll(/** 仅提交当前虚拟时刻的任务，等待排行榜数据或空态出现。 */ async () => {
-            // 只提交当前时刻的异步任务，不推进弹窗动画的虚拟时间。
-            await page.clock.runFor(0);
-            return await page.getByTestId('public-leader-board-empty').isVisible()
-              || await page.getByTestId('public-leader-board-item-0').isVisible();
-          }, { timeout: 30_000, message: '排行榜应显示空数据或首条记录，而不是加载占位' }).toBe(true);
+          await observeLeaderboardWait(page, /** 原排行榜断言保持不变。 */ async () => {
+            await expect.poll(/** 仅提交当前虚拟时刻的任务，等待排行榜数据或空态出现。 */ async () => {
+              // 只提交当前时刻的异步任务，不推进弹窗动画的虚拟时间。
+              await page.clock.runFor(0);
+              return await page.getByTestId('public-leader-board-empty').isVisible()
+                || await page.getByTestId('public-leader-board-item-0').isVisible();
+            }, { timeout: 30_000, message: '排行榜应显示空数据或首条记录，而不是加载占位' }).toBe(true);
+          });
         }
       }, close: /** 通过实际按钮或遮罩关闭。 */ () => panel.close
         ? press(page, panel.close) : closeTableMask(page, panel.marker) });

@@ -7,6 +7,7 @@ import { applyContentStabilizers } from '../src/support/pageStabilizers';
 import { CLOCK_START } from './timeline';
 import { recordDiagnostic, recordBlockedTarget } from '../src/support/connectionDiagnostics';
 import { advanceCardSpriteClock, hasNormalCardSpriteClock } from './cardSpriteClock';
+import { recordLeaderboardClick } from './leaderboardDiagnostic';
 /**
  * 定位当前显示的真实入口，避免命中导航保留的隐藏页面。
  * @param page - 当前页面。
@@ -87,6 +88,7 @@ export async function pressTarget(target: Locator): Promise<void> {
     recordBlockedTarget(page, String(target), details);
     throw error;
   }
+  recordLeaderboardClick(page, String(target), point!);
   await page.mouse.click(point!.x, point!.y);
 }
 /**

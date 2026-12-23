@@ -16,7 +16,7 @@ permissions:
 # 每四小时由 main 的定时入口调度 master；手动触发可强制全量。
 # 保留正在运行的回归，只保留最新的待执行回归，避免积压旧版本。
 concurrency:
-  group: h5-staging-deployment
+  group: ${{ github.ref_name == 'master' && 'h5-staging-deployment' || 'clrn-265-texas-diagnostic' }}
   cancel-in-progress: false
   queue: single
 
@@ -126,3 +126,11 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run_full == 'true'
     uses: ./.github/workflows/account-tools.yml
+  historical-leaderboard-diagnostic:
+    name: Historical Texas desktop leaderboard diagnostic
+    if: github.ref == 'refs/heads/diagnostic/265-texas-leaderboard-186' && inputs.scheduled == false
+    uses: ./.github/workflows/texas-leaderboard-265-diagnostic.yml
+    with:
+      suite: texas
+      expected_application_commit: 33d8cb7914e013e161082866d229c361d7584ff0
+    secrets: inherit
