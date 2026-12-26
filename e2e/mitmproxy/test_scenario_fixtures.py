@@ -146,7 +146,7 @@ class ScenarioFixtureTests(unittest.IsolatedAsyncioTestCase):
         base = f'/v10/buy_in/auditor/{SELF}/applications/processed'
         next_page = base + '?next_page=interaction-page-2'
         self.assertEqual(len((await self.request(base)).response.json()['result']['applications']), 12)
-        self.assertEqual((await self.request(next_page)).response.status_code, 503)
+        self.assertEqual((await self.request(next_page)).response.status_code, 429)
         self.assertIsNone((await self.request(next_page, 'OPTIONS')).response)
         self.assertIsNone((await self.request(next_page.replace(SELF, OTHER))).response)
         await self.control({'name': 'pagination', 'phase': 'ready'})
@@ -163,7 +163,7 @@ class ScenarioFixtureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.addon.held, 1)
         self.assertFalse(held.done())
         await self.control({'name': 'pagination', 'phase': 'ready'})
-        self.assertEqual((await held).response.status_code, 503)
+        self.assertEqual((await held).response.status_code, 429)
         self.assertEqual((await self.request(pending)).response.json()['result']['applications'], [])
 
     async def test_钱包空态只匹配所选账号的只读账单(self):

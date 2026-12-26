@@ -293,7 +293,8 @@ class ScenarioFixtures:
         if phase == 'hold':
             await self.wait()
         if phase in ('initial-failure', 'hold') or (phase == 'next-page-failure' and cursor == BUY_IN_NEXT_PAGE):
-            respond(flow, {'ok': False, 'error': 'fixture_buy_in_unavailable'}, 503)
+            # 用 429 隔离按钮重试，避免 5xx 触发公共 API 自动切线。
+            respond(flow, {'ok': False, 'error': 'fixture_buy_in_unavailable'}, 429)
             return True
         return False
 

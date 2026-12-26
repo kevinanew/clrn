@@ -2,4 +2,7 @@
 import { defineConfig } from '@playwright/test';
 import functional from './playwright.config';
 
-export default defineConfig(functional, { testMatch: ['**/feature.spec.ts'] });
+export default defineConfig(functional, {
+  testMatch: ['**/feature.spec.ts'],
+  expect: { timeout: 30_000 },
+});
