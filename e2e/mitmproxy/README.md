@@ -43,6 +43,7 @@ E2E 和视觉 fixture 分别使用各自子项目的 Playwright 版本，复用�
 | `animations/texasFeedback.ts`：`PUT /v10/texas_holdem/room/room/user_settings/{enable,disable}_auto_rebuy` | 加载旋转图标 | `auto-rebuy`；必须先观测本账号成功建房响应；释放等待后仍隔离写入，其他房间透传 |
 | `interactions/fixtures.ts`：大厅版本、维护提醒 | 全局稳定化 | 删除覆盖，保留真实 worker 登录和正常初始化 |
 | `interactions/pagination.spec.ts`：`GET /v10/buy_in/auditor/user/applications/{pending,processed}` | 横滑、触底分页、末页停止 | `pagination`；绑定当前会话 user，12+3 条、唯一下一页游标，错误游标明确失败；不审批 |
+| `cases/message-003-buy-in-pending-retry/feature.spec.ts`：同一申请 GET | 首次失败、等待重试、保留已有数据并重试下一页 | `pagination` 的 `initial-failure`、`hold`、`next-page-failure` 阶段；合成 HTTP 503，释放挂起后该次请求仍失败 |
 | `interactions/scroll-and-controls.spec.ts`：俱乐部列表／大厅版本失败 | 重试恢复 UI | `club-error`、`hall-error`；释放后读取真实成功响应，核对请求重新发出 |
 | `cases/{texas-holdem,zhajinhua}/replayData.ts` 及其所有调用中的事件对象 | 固定牌局、公共牌、看牌、下注、摊牌、结算、倒计时、语音／表情／道具 | `replay_scenes.py` + `{texas,zhajinhua}-{table,replay}.json`；TS 仅传具名场景及受限枚举，不发送任意消息 |
 

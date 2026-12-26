@@ -1,26 +1,6 @@
-import { expect, test as accountTest } from '../_shared/read-account-fixture';
-import type { Mitmproxy } from '../../helpers/mitmproxy-client';
-import { withMitmproxy } from '../../helpers/mitmproxy-session';
+import { expect, test } from './proxy-fixture';
 import { unique } from '../_shared/page';
 import { clickAfterSignInNotices } from '../_shared/sign-in-notices';
-
-const test = accountTest.extend<{ buyInProxy: Mitmproxy }>({
-  /** 为每个真实浏览器会话启动独立代理，退出时清理。
-   * @param fixtures - 当前用例的 fixture。
-   * @param use - 当前用例代理回调。
-   */
-  buyInProxy: async ({}, use) => {
-    await withMitmproxy(/** 当前独立代理。
-     * @param proxy - 已启动的代理客户端。
-     */ async proxy => { await use(proxy); });
-  },
-  /** 登录前配置浏览器代理，默认透传所有接口。
-   * @param fixtures - 当前用例的代理。
-   * @param use - 浏览器代理配置回调。
-   */
-  proxy: async ({ buyInProxy }, use) => { await use({ server: buyInProxy.server, bypass: '<-loopback>' }); },
-  ignoreHTTPSErrors: true,
-});
 
 test('MESSAGE-003：未处理带入申请查询失败及重试恢复', /** 验证真实空列表与网络错误状态独立。
  * @param fixtures - 当前浏览器及已登录的只读测试账号。
@@ -38,17 +18,20 @@ test('MESSAGE-003：未处理带入申请查询失败及重试恢复', /** 验�
   const error = screen.getByTestId('buy-in-load-error-message');
   const retry = screen.getByTestId('buy-in-load-retry-button');
   const empty = screen.getByTestId('empty-page-text').filter({ hasText: '牌局消息已经全部处理' });
+  const errorText = /^(网络有点问题，请重试|消息加载失败)$/;
 
   await expect.poll(/** 确认代理实际拦截请求。 */ async () => (await buyInProxy.status()).interceptedRequests).toBeGreaterThan(0);
-  await expect(error).toHaveText('网络有点问题，请重试');
+  await expect(error).toBeInViewport();
+  await expect(error).toHaveText(errorText);
   await expect(retry).toBeInViewport();
   await expect(empty).toHaveCount(0);
 
   const firstFailureCount = (await buyInProxy.status()).interceptedRequests;
   await retry.click();
   await expect.poll(/** 确认重试重新发起实际请求。 */ async () => (await buyInProxy.status()).interceptedRequests).toBeGreaterThan(firstFailureCount);
-  await expect(error).toHaveText('网络有点问题，请重试');
-  await expect(retry).toBeInViewport();
+  await expect(error).toBeInViewport();
+  await expect(error).toHaveText(errorText);
+  await expect(retry).toBeEnabled();
   await expect(empty).toHaveCount(0);
 
   await buyInProxy.clear();

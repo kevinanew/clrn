@@ -15,6 +15,7 @@ from tls_handshake_recovery import TlsHandshakeRecovery
 
 CONTROL_HOST = 'fixtures-mitmproxy.invalid'
 DATA = Path(__file__).with_name('data')
+BUY_IN_NEXT_PAGE = 'interaction-page-2'
 MATCHING_PATHS = {f'/v1/hall_matching/{action}' for action in ('join', 'quit', 'keep_waiting')}
 PAYMENT_ORDER = re.compile(r'/v\d+/(?:alipay_order/order|virtual_payment/order|telegram_payment/user/[^/]+/order)')
 SCENES = {'none', 'daily-bonus', 'club-empty', 'wallet-empty', 'wallet-populated', 'mall',
@@ -26,6 +27,7 @@ for name in ('launch', 'club-skeleton', 'auto-rebuy'):
 for name in ('club-error', 'hall-error'):
     PHASES[name].add('release')
 PHASES['slot'] |= {'coin', 'currency_diamond', 'energy', 'exhausted'}
+PHASES['pagination'] |= {'initial-failure', 'hold', 'next-page-failure'}
 
 
 def data(name):
@@ -267,17 +269,33 @@ class ScenarioFixtures:
                     result(flow, clubs())
 
     async def handle_pagination_request(self, flow, path, method):
-        """处理带入申请分页。"""
-        if self.name == 'pagination' and self.user_id and method == 'GET' and re.fullmatch(rf'/v10/buy_in/auditor/{re.escape(self.user_id)}/applications/(pending|processed)', path):
-            cursor = parse_qs(urlsplit(flow.request.path).query).get('next_page', [None])[0]
-            if path.endswith('/pending'):
-                result(flow, {'applications': [], 'next_page': None})
-            elif cursor not in (None, 'interaction-page-2'):
-                respond(flow, {'error': 'Unknown cursor'}, 400)
-            else:
-                self.cursors.append(cursor)
-                result(flow, {'applications': applications(13, 3) if cursor else applications(1, 12),
-                              'next_page': None if cursor else 'interaction-page-2'})
+        """仅为测试账号的只读带入申请提供可控响应。"""
+        if not self.user_id or method != 'GET' or not re.fullmatch(
+                rf'/v10/buy_in/auditor/{re.escape(self.user_id)}/applications/(pending|processed)', path):
+            return
+        cursor = parse_qs(urlsplit(flow.request.path).query).get('next_page', [None])[0]
+        tab = path.rsplit('/', 1)[-1]
+        if tab == 'processed' and cursor in (None, BUY_IN_NEXT_PAGE):
+            self.cursors.append(cursor)
+        if await self.fail_buy_in_request(flow, cursor):
+            return
+        if tab == 'pending':
+            result(flow, {'applications': [], 'next_page': None})
+        elif cursor not in (None, BUY_IN_NEXT_PAGE):
+            respond(flow, {'error': 'Unknown cursor'}, 400)
+        else:
+            result(flow, {'applications': applications(13, 3) if cursor else applications(1, 12),
+                          'next_page': None if cursor else BUY_IN_NEXT_PAGE})
+
+    async def fail_buy_in_request(self, flow, cursor):
+        """在初次失败、挂起重试或下一页失败三种阶段故障注入。"""
+        phase = self.phase
+        if phase == 'hold':
+            await self.wait()
+        if phase in ('initial-failure', 'hold') or (phase == 'next-page-failure' and cursor == BUY_IN_NEXT_PAGE):
+            respond(flow, {'ok': False, 'error': 'fixture_buy_in_unavailable'}, 503)
+            return True
+        return False
 
     async def handle_error_rebuy_request(self, flow, path, method):
         """处理错误注入及自动补码场景。"""

@@ -140,6 +140,32 @@ class ScenarioFixtureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone((await self.request(base + 'processed', 'POST')).response)
         self.assertIsNone((await self.request(base.replace(SELF, OTHER) + 'processed')).response)
 
+    async def test_带入分页故障限定当前游标与账号(self):
+        """故障阶段先保留首页，重复请求相同游标可以成功，同时隔离其他业务。"""
+        await self.control({'name': 'pagination', 'phase': 'next-page-failure', 'userId': SELF})
+        base = f'/v10/buy_in/auditor/{SELF}/applications/processed'
+        next_page = base + '?next_page=interaction-page-2'
+        self.assertEqual(len((await self.request(base)).response.json()['result']['applications']), 12)
+        self.assertEqual((await self.request(next_page)).response.status_code, 503)
+        self.assertIsNone((await self.request(next_page, 'OPTIONS')).response)
+        self.assertIsNone((await self.request(next_page.replace(SELF, OTHER))).response)
+        await self.control({'name': 'pagination', 'phase': 'ready'})
+        second = await self.request(next_page)
+        self.assertEqual(len(second.response.json()['result']['applications']), 3)
+        self.assertEqual(self.addon.cursors, [None, 'interaction-page-2', 'interaction-page-2'])
+
+    async def test_带入挂起重试释放后仍按该次请求返回失败(self):
+        """显式放行已挂起的请求，后续同一请求可另行恢复。"""
+        await self.control({'name': 'pagination', 'phase': 'hold', 'userId': SELF})
+        pending = f'/v10/buy_in/auditor/{SELF}/applications/pending'
+        held = asyncio.create_task(self.request(pending))
+        await asyncio.sleep(0)
+        self.assertEqual(self.addon.held, 1)
+        self.assertFalse(held.done())
+        await self.control({'name': 'pagination', 'phase': 'ready'})
+        self.assertEqual((await held).response.status_code, 503)
+        self.assertEqual((await self.request(pending)).response.json()['result']['applications'], [])
+
     async def test_钱包空态只匹配所选账号的只读账单(self):
         """验证钱包空态只匹配所选账号的只读账单。"""
         await self.control({'name': 'wallet-empty', 'userId': SELF})
