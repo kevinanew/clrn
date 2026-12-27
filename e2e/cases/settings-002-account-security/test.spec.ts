@@ -39,3 +39,24 @@ test('SETTINGS-002：浏览账号安全四个分支并安全返回', /** 验证S
     await expect(await unique(page, 'account-security-items-list')).toContainText('修改密码');
   });
 });
+
+test('SETTINGS-002：320×568 窄屏滚动后可见注销说明页两个按钮', /**
+ * 验证真实滚动能在短视口显示下一步和取消。
+ * @param fixtures - 已登录的独立浏览器会话。
+ */ async ({ page, signedInAccount }) => {
+  expect(signedInAccount.userId).toBeTruthy();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await (await unique(page, 'settings-tab')).click();
+  await (await unique(page, 'account-security')).click();
+  await (await unique(page, 'account-security-item-3')).click();
+  const next = await unique(page, 'next-step-button');
+  const cancel = await unique(page, 'cancel-button');
+
+  // 点击会自动滚动目标部分进入视口，所以只通过真实滚轮操作验证可达性。
+  await page.mouse.move(160, 300);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await page.mouse.wheel(0, 650);
+  }
+  await expect(next, '下一步按钮应完整进入视口').toBeInViewport({ ratio: 1 });
+  await expect(cancel, '取消按钮应完整进入视口').toBeInViewport({ ratio: 1 });
+});
