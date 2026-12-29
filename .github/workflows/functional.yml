@@ -136,17 +136,6 @@ jobs:
               node ../scripts/with-release-web-server.mjs npm run test:functional:existing -- --retries=1
             fi
           fi
-      - name: 上传失败报告
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: functional-failure-report
-          path: |
-            e2e/playwright-report/cases/
-            e2e/test-results/cases/
-
-      - name: 保存本任务 Web 诊断与下载入口
+      - name: 生成本任务 Web 诊断摘要
         if: always()
         uses: ./.github/actions/web-diagnostics
-        with:
-          shard: functional

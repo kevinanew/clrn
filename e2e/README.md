@@ -90,7 +90,7 @@ Production E2E 仅允许不会修改用户资产和业务数据的只读检查�
 下载该提交记录的 Release，核对实际字节摘要、构建信息和页面版本后启动独立静态服务器。
 `with-release-web-server.mjs` 将本轮地址和完整版本传给 `npm test`；下载失败不会回退线上站点。
 运行环境保持 Playwright `v1.59.1-jammy`、Python 3.12 和锁定的 mitmproxy。
-失败时上传 HTML 报告，真实登录关闭网络 trace；正式站可用性检查继续访问正式域名。
+失败时在任务摘要记录脱敏诊断。真实登录关闭网络 trace，正式站可用性检查访问正式域名。
 发布记录固定和账号排队规则见[仓库说明](../README.md#应用部署联动)。
 
 部署说明见 [应用仓库的 Web 文档](https://github.com/kevinanew/laiwan_react_native/blob/master/docs/web/README.md)。
@@ -146,7 +146,7 @@ CI 因此使用 100 个专用账号，功能、弱网、交互与 Freshchat、�
 独立配置保持单 worker，CI 与其他同账号测试排队，默认 `npm test` 不重复收集交互套件。
 详细范围、本地构建目标覆盖及第三方网络限制见 [交互与 Freshchat 说明](INTERACTIONS.md)。
 
-## CI 诊断下载
+## CI 诊断摘要
 
-五类 Web 工作流在成功、失败及超时后统一提供诊断附件，下载入口、来源和保留范围见
-[Web CI 日志下载](../docs/web-ci-diagnostics.md)。
+五类 Web 工作流在任务收尾时写入脱敏摘要。诊断来源及复现方式见
+[Web CI 诊断摘要](../docs/web-ci-diagnostics.md)。

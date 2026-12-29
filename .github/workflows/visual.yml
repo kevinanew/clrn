@@ -26,7 +26,7 @@ on:
         options: [all, app, texas, zhajinhua]
         default: all
       mode:
-        description: 'compare：对比；reference：生成 Linux 基准供审查下载'
+        description: 'compare：对比；reference：验证 Linux 基准生成，人工审查请在 Linux 本机复现'
         type: choice
         options: [compare, reference]
         default: compare
@@ -128,6 +128,7 @@ jobs:
           pnpm exec tsx --test snapshotPolicy.browser.ts
           if [ '${{ inputs.mode }}' != reference ]; then pnpm run test:scenarios; fi
       - name: 准备本轮 Release 构建包
+        id: release
         uses: ./.github/actions/prepare-release-web
         with:
           release-record: ${{ inputs.release_record || '' }}
@@ -147,25 +148,10 @@ jobs:
       - name: 展示连接诊断摘要
         if: always()
         run: node scripts/connection-diagnostic-summary.mjs
-      - name: 上传基准截图供审查
-        if: always() && !cancelled() && inputs.mode == 'reference'
-        uses: actions/upload-artifact@v4
-        with:
-          name: visual-${{ matrix.suite }}-${{ matrix.locale }}-reference
-          path: visual/cases/*/snapshots/*.png
-          if-no-files-found: error
-      - name: 上传失败报告
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: visual-${{ matrix.suite }}-${{ matrix.locale }}-failure-report
-          path: |
-            visual/playwright-report/
-            visual/test-results/
-          if-no-files-found: ignore
+      - name: 输出候选基准变更
+        if: always() && !cancelled() && steps.release.outcome == 'success' && inputs.mode == 'reference'
+        run: git -c safe.directory="$GITHUB_WORKSPACE" status --short -- visual/cases
 
-      - name: 保存本任务 Web 诊断与下载入口
+      - name: 生成本任务 Web 诊断摘要
         if: always()
         uses: ./.github/actions/web-diagnostics
-        with:
-          shard: visual-${{ matrix.suite }}-${{ matrix.locale }}
