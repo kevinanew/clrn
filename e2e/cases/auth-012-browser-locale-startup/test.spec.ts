@@ -8,7 +8,7 @@ for (const browserLocale of ['en-US', 'en']) {
     test.use({ locale: browserLocale });
 
     test(
-      'AUTH-010：浏览器的英语首选语言可正常启动 H5',
+      'AUTH-012：浏览器的英语首选语言可正常启动 H5',
       /**
        * 校验浏览器实际语言、固定构建和启动界面，捕获渲染前的无效语言标记异常。
        * @param root0 - 用例新建的游客页面。
