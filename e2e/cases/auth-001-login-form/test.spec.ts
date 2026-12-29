@@ -73,13 +73,13 @@ test('AUTH-001：窄屏 Staging 提示不会盖住用户名登录表单', /** �
 });
 
 const languages = [
-  { id: 'japanese', text: 'ユーザー名またはメールで登録 / ログイン', badge: 'おすすめ', divider: 'または' },
-  { id: 'english', text: 'Sign up / Sign in with username or email', badge: 'Recommended', divider: 'or' },
-  { id: 'zh-hans', text: '用户名或邮箱注册 / 登录', badge: '推荐', divider: '或' },
-  { id: 'zh-hant', text: '用戶名或電子郵件註冊 / 登入', badge: '推薦', divider: '或' },
-  { id: 'spanish', text: 'Regístrate o inicia sesión con usuario o correo', badge: 'Recomendado', divider: 'o' },
-  { id: 'portuguese', text: 'Cadastre-se ou entre com usuário ou e-mail', badge: 'Recomendado', divider: 'ou' },
-  { id: 'hindi', text: 'उपयोगकर्ता नाम या ईमेल से रजिस्टर / लॉग इन करें', badge: 'सुझाया गया', divider: 'या' },
+  { id: 'japanese', text: 'ユーザー名またはメールで登録 / ログイン', divider: 'または' },
+  { id: 'english', text: 'Sign up / Sign in with username or email', divider: 'or' },
+  { id: 'zh-hans', text: '用户名或邮箱注册 / 登录', divider: '或' },
+  { id: 'zh-hant', text: '用戶名或電子郵件註冊 / 登入', divider: '或' },
+  { id: 'spanish', text: 'Regístrate o inicia sesión con usuario o correo', divider: 'o' },
+  { id: 'portuguese', text: 'Cadastre-se ou entre com usuário ou e-mail', divider: 'ou' },
+  { id: 'hindi', text: 'उपयोगकर्ता नाम या ईमेल से रजिस्टर / लॉग इन करें', divider: 'या' },
 ];
 
 /**
@@ -121,19 +121,16 @@ test('AUTH-001：窄屏注册与登录入口在七种语言中完整展示', /**
       await (await unique(page, language.id)).click();
       await (await unique(page, 'confirm-button')).click();
       const button = await unique(page, 'username-or-email-sign-in-button');
-      const badge = await unique(page, 'username-or-email-recommended-badge');
       const divider = await unique(page, 'separator-with-or-text');
       await expect(button).toHaveText(language.text);
-      await expect(badge).toBeVisible();
-      await expect(badge).toHaveText(language.badge);
+      await expect(page.getByTestId('username-or-email-recommended-badge')).toHaveCount(0);
       await expect(divider).toHaveText(language.divider);
       await page.evaluate(/** 等待文本字体加载，以其最终渲染尺寸判断边距。 */ async () => { await document.fonts.ready; });
       const metrics = await measureLabel(button);
       console.log(language.id, metrics);
       expect.soft(metrics.contained, language.id + ' 文字容器不得越过按钮边框').toBe(true);
       expect.soft(metrics.horizontalInset, language.id + ' 文字左右至少保留 8 CSS px').toBeGreaterThanOrEqual(8);
-      expect.soft(await overlaps(badge, button.locator(':scope > *').first()), language.id + ' 推荐角标不得遮挡按钮文字').toBe(false);
-      expect.soft(await overlaps(badge, divider), language.id + ' 推荐角标不得遮挡分隔文字').toBe(false);
+      expect.soft(await overlaps(button, divider), language.id + ' 分隔文字不得与按钮重叠').toBe(false);
     });
   }
 });

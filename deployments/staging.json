@@ -1,1 +1,12 @@
-{"environment":"staging","sha":"6c2c0d69856ff0a5063703d4eef194d1ed02311b","deployed_at":"2026-12-28T16:16:29Z","artifact":{"release_tag":"web-staging-100012701-6c2c0d69856f","release_url":"https://github.com/kevinanew/clrn/releases/tag/web-staging-100012701-6c2c0d69856f","name":"web-staging.tar.gz","size":25221730,"sha256":"8d3a2c6dd184cb69046d9892f562a108123e3fdaaac414ae27cf57e945be6bc8"}}
+{
+  "environment": "staging",
+  "sha": "02c357f9523c65a80235b2eb0ae4cecd3fe123d3",
+  "deployed_at": "2026-12-29T11:12:02Z",
+  "artifact": {
+    "release_tag": "web-staging-100012901-02c357f9523c",
+    "release_url": "https://github.com/kevinanew/clrn/releases/tag/web-staging-100012901-02c357f9523c",
+    "name": "web-staging.tar.gz",
+    "size": 25221519,
+    "sha256": "8a962adcbb83f89c5144878c0d91e64dc8fd19a61f13bfb4d918397d23b632fe"
+  }
+}
