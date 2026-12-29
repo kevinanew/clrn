@@ -6,6 +6,7 @@ import { resetViewportScroll } from './renderReadiness';
 import { selectScenario } from '../../e2e/helpers/scenario-proxy';
 import { lockBottomSheetDocumentScroll } from './bottomSheetScroll';
 import { saveFailedClockControl } from './failedClockControl';
+import { dismissDesktopBookmark } from '../src/support/desktopBookmark';
 
 test('guest search confirmation enter and exit', /** 验证游客搜索确认弹窗的进入与退出动画。
  * @param root0 - 当前调用提供的页面、账号或其他夹具。
@@ -69,7 +70,8 @@ test('club rooms empty state fades in', /** 验证俱乐部房间空态的淡入
  * @param root0 - 当前调用提供的页面、账号或其他夹具。
  * @param info - 当前测试的运行与附件信息。 */ async ({ context, page }, info) => {
   await selectScenario(context, 'club-empty');
-  await openApplication(context, page, info);
+  const scenario = await openApplication(context, page, info);
+  await dismissDesktopBookmark(page, scenario.viewport.label);
   await navigate(page, 'club-tab');
   const target = page.getByTestId('club-rooms-empty-title');
   await freeze(page);
