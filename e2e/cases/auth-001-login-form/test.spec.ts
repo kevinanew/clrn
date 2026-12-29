@@ -26,18 +26,18 @@ test('AUTH-001：打开用户名登录表单，密码输入被遮蔽', /** 验�
 
 /**
  * 判断两个可见元素的页面边界是否相交，滚动位置不会改变结果。
- * @param notice - Staging 提示及正式版链接的容器。
- * @param field - 当前登录表单中的可见元素。
+ * @param first - 当前登录页中的第一个可见元素。
+ * @param second - 当前登录页中的第二个可见元素。
  */
-async function overlaps(notice: Locator, field: Locator): Promise<boolean> {
-  const [noticeBox, fieldBox] = await Promise.all([notice.boundingBox(), field.boundingBox()]);
-  if (!noticeBox || !fieldBox) {
-    throw new Error('Staging 提示或登录表单元素缺少布局边界');
+async function overlaps(first: Locator, second: Locator): Promise<boolean> {
+  const [firstBox, secondBox] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+  if (!firstBox || !secondBox) {
+    throw new Error('登录页可见元素缺少布局边界');
   }
-  const sharedWidth = Math.min(noticeBox.x + noticeBox.width, fieldBox.x + fieldBox.width)
-    - Math.max(noticeBox.x, fieldBox.x);
-  const sharedHeight = Math.min(noticeBox.y + noticeBox.height, fieldBox.y + fieldBox.height)
-    - Math.max(noticeBox.y, fieldBox.y);
+  const sharedWidth = Math.min(firstBox.x + firstBox.width, secondBox.x + secondBox.width)
+    - Math.max(firstBox.x, secondBox.x);
+  const sharedHeight = Math.min(firstBox.y + firstBox.height, secondBox.y + secondBox.height)
+    - Math.max(firstBox.y, secondBox.y);
   return Math.min(sharedWidth, sharedHeight) > 0;
 }
 
@@ -73,13 +73,13 @@ test('AUTH-001：窄屏 Staging 提示不会盖住用户名登录表单', /** �
 });
 
 const languages = [
-  { id: 'japanese', text: 'ユーザー名/メールアドレスでサインインする' },
-  { id: 'english', text: 'Sign in with Username/Email' },
-  { id: 'zh-hans', text: '用户名/电子邮件登录' },
-  { id: 'zh-hant', text: '用戶名/電子郵件登錄' },
-  { id: 'spanish', text: 'Iniciar sesión con nombre de usuario/correo electrónico' },
-  { id: 'portuguese', text: 'Entrar com nome de usuário/e-mail' },
-  { id: 'hindi', text: 'उपयोगकर्ता नाम / ईमेल से साइन इन करें' },
+  { id: 'japanese', text: 'ユーザー名またはメールで登録 / ログイン', divider: 'または' },
+  { id: 'english', text: 'Sign up / Sign in with username or email', divider: 'or' },
+  { id: 'zh-hans', text: '用户名或邮箱注册 / 登录', divider: '或' },
+  { id: 'zh-hant', text: '用戶名或電子郵件註冊 / 登入', divider: '或' },
+  { id: 'spanish', text: 'Regístrate o inicia sesión con usuario o correo', divider: 'o' },
+  { id: 'portuguese', text: 'Cadastre-se ou entre com usuário ou e-mail', divider: 'ou' },
+  { id: 'hindi', text: 'उपयोगकर्ता नाम या ईमेल से रजिस्टर / लॉग इन करें', divider: 'या' },
 ];
 
 /**
@@ -106,7 +106,7 @@ async function measureLabel(button: Locator) {
   });
 }
 
-test('AUTH-001：窄屏登录按钮文字保留左右内边距且完全位于按钮内', /** 通过实际语言选择操作检查七种语言的布局。
+test('AUTH-001：窄屏注册与登录入口在七种语言中完整展示', /** 通过实际语言选择操作检查七种语言的布局。
  * @param root0 - 游客页面及隔离浏览器上下文。 */ async ({ page, context, isMobile }) => {
   test.skip(!isMobile, '本例验证触屏手机视口');
   await page.setViewportSize({ width: 320, height: 568 });
@@ -121,12 +121,16 @@ test('AUTH-001：窄屏登录按钮文字保留左右内边距且完全位于按
       await (await unique(page, language.id)).click();
       await (await unique(page, 'confirm-button')).click();
       const button = await unique(page, 'username-or-email-sign-in-button');
+      const divider = await unique(page, 'separator-with-or-text');
       await expect(button).toHaveText(language.text);
+      await expect(page.getByTestId('username-or-email-recommended-badge')).toHaveCount(0);
+      await expect(divider).toHaveText(language.divider);
       await page.evaluate(/** 等待文本字体加载，以其最终渲染尺寸判断边距。 */ async () => { await document.fonts.ready; });
       const metrics = await measureLabel(button);
       console.log(language.id, metrics);
       expect.soft(metrics.contained, language.id + ' 文字容器不得越过按钮边框').toBe(true);
       expect.soft(metrics.horizontalInset, language.id + ' 文字左右至少保留 8 CSS px').toBeGreaterThanOrEqual(8);
+      expect.soft(await overlaps(button, divider), language.id + ' 分隔文字不得与按钮重叠').toBe(false);
     });
   }
 });
