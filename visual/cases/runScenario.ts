@@ -7,6 +7,7 @@ import type { VisualScenario } from '../scenarioTypes';
 import { buildStorageStateForScenario, setupContextForScenario } from '../src/support/pageSetup';
 import { preparePage } from '../src/support/preparePage';
 import { assertGuestClubReady } from './club/guestReadiness';
+import { assertClubRoomsReady } from './club/roomsReadiness';
 import { assertAdvancedRoomReady } from './private-room/advancedReadiness';
 import { withAccountValidationDiagnostics } from './accountValidationDiagnostics';
 
@@ -77,6 +78,9 @@ export async function runVisualScenario(
         .toHaveText(['星', '周', '好']);
       await expect(list.getByTestId('create-room-no-clubs-container'), '有俱乐部时应移除空状态').toHaveCount(0);
       await expect(list.getByTestId('club-list-load-error'), '列表应加载成功').toHaveCount(0);
+    }
+    if (scenario.pageLabel === 'signed_in_club_rooms') {
+      await assertClubRoomsReady(page);
     }
     if (scenario.pageLabel === 'signed_in_club_rooms_populated') {
       // 大厅也会挂载同一批牌局；断言只检查当前俱乐部页，避免把两处卡片合并计数。

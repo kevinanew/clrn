@@ -8,6 +8,7 @@ import type { VisualScenario } from '../../scenarioTypes';
 import { stabilizeVideos, stabilizeBackdropFilter, alignPersonalHouseTitlesToDevicePixels, applyContentStabilizers, assertMatchingArtworkVisible, ensureLocalImagesLoaded, lockPageWidth, scrollVisualReadyElementIntoView } from './pageStabilizers';
 import { accountPresentationRules } from '../../cases/account/presentation';
 import { privateRoomPresentationRules } from '../../cases/private-room/presentation';
+import { dismissDesktopBookmark } from './desktopBookmark';
 export { applyContentStabilizers, ensureLocalImagesLoaded, lockPageWidth } from './pageStabilizers';
 import {
   dismissSignedInPopups,
@@ -272,6 +273,7 @@ export async function preparePage(page: Page, scenario: VisualScenario): Promise
     await dismissSignedInPopups(page);
   }
 
+  await dismissDesktopBookmark(page, scenario.viewport.label);
   // 底部 tab 不只有登录态可访问；游客私人房等场景也需要通过 tab 进入。
   if (scenario.tabTestId) {
     await clickByTestId(page, scenario.tabTestId);
