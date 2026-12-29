@@ -4,6 +4,7 @@ import { buildScenarios } from '../scenarios';
 import { setupContextForScenario } from '../src/support/pageSetup';
 import { dismissSignedInPopups, ensureAppReadyPastStaging, waitForSignInState } from '../src/support/authFlow';
 import { applyContentStabilizers } from '../src/support/pageStabilizers';
+import { dismissDesktopBookmark } from '../src/support/desktopBookmark';
 import { CLOCK_START } from './timeline';
 import { recordDiagnostic, recordBlockedTarget } from '../src/support/connectionDiagnostics';
 import { advanceCardSpriteClock, hasNormalCardSpriteClock } from './cardSpriteClock';
@@ -129,6 +130,7 @@ export async function openApplication(context: BrowserContext, page: Page, info:
   await recordApplicationBuild(page, info);
   await ensureAppReadyPastStaging(page);
   await prepareSignIn(page, scenario.signIn);
+  await dismissDesktopBookmark(page, scenario.viewport.label);
   await applyContentStabilizers(page, { ...scenario, hideSelectors: [] });
   return scenario;
 }
