@@ -2,6 +2,7 @@ import { expect, test } from '../src/support/networkFixture';
 import { buildScenarios } from '../scenarios';
 import { setupContextForScenario } from '../src/support/pageSetup';
 import { ensureLocalImagesLoaded } from '../src/support/pageStabilizers';
+import { dismissDesktopBookmark } from '../src/support/desktopBookmark';
 import { navigate, openApplication, press, pressTarget, recordApplicationBuild, visible } from './appSession';
 import { waitForLaunchBackground } from './launchBrandingReadiness';
 import { exercisePopup } from './popups';
@@ -24,6 +25,8 @@ test('staging notice fades and scales in on launch', /** 验证启动时 staging
   await waitForLaunchBackground(page);
   await page.evaluate(/** 在页面中读取`document.fonts.ready.then(() => undefined)`，供测试判断当前界面状态。 */ () => document.fonts.ready.then(/** 将异步结果转换为`undefined`，供后续步骤使用。 */ () => undefined));
   await ensureLocalImagesLoaded(page);
+  await dismissDesktopBookmark(page, scenario.viewport.label, /** 保持时钟暂停，通过 Enter 激活真实关闭按钮。
+   * @param closeButton - 已显示卡片的关闭按钮。 */ closeButton => closeButton.press('Enter'));
   expect((await appearance(title))[0].opacity).toBe(0);
   await captureTimeline(page, info, 'staging-notice-enter', title,
     { times: [0, 80, 160, 320, 500, 800], requireMotion: true });
