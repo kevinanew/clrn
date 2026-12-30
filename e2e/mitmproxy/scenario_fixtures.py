@@ -20,12 +20,13 @@ MATCHING_PATHS = {f'/v1/hall_matching/{action}' for action in ('join', 'quit', '
 PAYMENT_ORDER = re.compile(r'/v\d+/(?:alipay_order/order|virtual_payment/order|telegram_payment/user/[^/]+/order)')
 SCENES = {'none', 'daily-bonus', 'club-empty', 'wallet-empty', 'wallet-populated', 'mall',
           'invitation', 'matching', 'slot', 'club-skeleton', 'launch', 'pagination',
-          'club-error', 'hall-error', 'auto-rebuy'}
+          'club-error', 'hall-error', 'auto-rebuy', 'public-api-standby'}
 PHASES = {name: {'ready'} for name in SCENES}
 for name in ('launch', 'club-skeleton', 'auto-rebuy'):
     PHASES[name] |= {'hold', 'release'}
 for name in ('club-error', 'hall-error'):
     PHASES[name].add('release')
+PHASES['public-api-standby'] = {'hold', 'first', 'release'}
 PHASES['slot'] |= {'coin', 'currency_diamond', 'energy', 'exhausted'}
 PHASES['pagination'] |= {'initial-failure', 'hold', 'next-page-failure'}
 
@@ -78,6 +79,30 @@ def parse_websocket_command(line):
     return frame, payload, path
 
 
+class StartupProbeGate:
+    """放行首个受控健康响应，其余响应须等到测试明确释放。"""
+    def __init__(self):
+        """每轮选线创建相互独立的首台及备用闸门。"""
+        self.first = asyncio.Event()
+        self.remaining = asyncio.Event()
+        self.first_sent = False
+
+    def advance(self, phase):
+        """只打开当前阶段允许发送的响应。"""
+        if phase != 'hold':
+            self.first.set()
+        if phase == 'release':
+            self.remaining.set()
+
+    async def wait(self):
+        """并发探测只放行第一条，其余在备用阶段保持挂起。"""
+        await self.first.wait()
+        if not self.first_sent:
+            self.first_sent = True
+            return
+        await self.remaining.wait()
+
+
 class ScenarioFixtures:
     """管理分页、商城、钱包与动画场景的可控 HTTP 和 WebSocket 夹具。"""
     def __init__(self):
@@ -95,6 +120,7 @@ class ScenarioFixtures:
         self.cursors = []
         self.gate = asyncio.Event()
         self.gate.set()
+        self.startup_probes = StartupProbeGate()
 
     def status(self):
         """返回场景请求、挂起、旋转与分页游标等观测状态。"""
@@ -130,6 +156,7 @@ class ScenarioFixtures:
                     self.requests = self.held = self.spins = 0
                     self.energy_reads = 0
                     self.observed, self.cursors = [], []
+                self.set_startup_phase(name, phase)
                 self.name, self.phase = name, phase
                 if 'userId' in body:
                     self.user_id = body['userId']
@@ -147,6 +174,15 @@ class ScenarioFixtures:
             respond(flow, {'error': 'Invalid scenario command'}, 400)
             return
         respond(flow, self.status())
+
+    def set_startup_phase(self, name, phase):
+        """仅切换本用例的探测闸门，退出场景时让剩余响应继续。"""
+        if name != 'public-api-standby':
+            self.startup_probes.advance('release')
+            return
+        if self.name != name:
+            self.startup_probes = StartupProbeGate()
+        self.startup_probes.advance(phase)
 
     async def wait(self):
         """累计挂起请求数并等待当前场景闸门放行。"""
@@ -182,6 +218,7 @@ class ScenarioFixtures:
             'launch': self.handle_basic_request, 'slot': self.handle_basic_request,
             'matching': self.handle_basic_request, 'club-empty': self.handle_basic_request,
             'mall': self.handle_basic_request,
+            'public-api-standby': self.handle_startup_probe,
             'wallet-empty': self.handle_wallet_bonus_request, 'wallet-populated': self.handle_wallet_bonus_request,
             'daily-bonus': self.handle_wallet_bonus_request, 'invitation': self.handle_invitation_request,
             'club-skeleton': self.handle_club_skeleton_request, 'pagination': self.handle_pagination_request,
@@ -190,6 +227,12 @@ class ScenarioFixtures:
         }
         if handler := handlers.get(self.name):
             await handler(flow, path, method)
+
+    async def handle_startup_probe(self, flow, path, method):
+        """只替换选定弱网用例的健康 GET，候选清单和实际业务读取继续透传。"""
+        if method == 'GET' and path == '/node/v1/status':
+            await self.startup_probes.wait()
+            respond(flow, {'server_load': 'normal'})
 
     def accept_request(self, flow, path, method):
         """过滤来源并处理视觉环境的共用保护和固定响应。"""
