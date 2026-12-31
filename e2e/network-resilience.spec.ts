@@ -1,6 +1,85 @@
+import type { Page, Request } from '@playwright/test';
 import { expect, test } from './helpers/mitmproxy';
 import { initializePage, openHall, openUsernameLogin, signIn } from './helpers/page';
 import { clickAfterSignInNotices } from './cases/_shared/sign-in-notices';
+import { environment } from './helpers/environment';
+import type { Mitmproxy } from './helpers/mitmproxy-client';
+import { confirmStagingNotice } from './helpers/staging-notice';
+
+const healthPath = '/node/v1/status';
+const hallPath = '/public/v1/hall_matching/available.json';
+const standbyScene = 'public-api-standby';
+type StandbyOutcome = 'release' | 'expire';
+type StandbySignal = { event: string; timeoutMs?: number };
+
+/** 匹配浏览器实际发出的读取请求，避免把跨域预检算成探测或业务请求。
+ * @param request - 当前浏览器请求。
+ * @param path - 本用例精确匹配的接口路径。 */
+function readsPath(request: Request, path: string): boolean {
+  return request.method() === 'GET' && new URL(request.url()).pathname === path;
+}
+
+/** 记录实际健康请求、首台响应前的并发和结束时的取消。
+ * @param page - 进行真实初始化的新页面。 */
+function watchHealthRequests(page: Page) {
+  const pending = new Set<Request>();
+  const state = { pending, initialPeak: 0, cancelled: 0 };
+  let selected = false;
+  page.on('request', /** 记录匹配的健康 GET，不改写任何请求。
+   * @param request - 当前启动的网络请求。 */ request => {
+    if (!readsPath(request, healthPath)) return;
+    pending.add(request);
+    if (!selected) state.initialPeak = Math.max(state.initialPeak, pending.size);
+  });
+  page.on('response', /** 第一个健康响应由代理单独放行；从此开始观察后台探测。
+   * @param response - 实际浏览器收到的响应。 */ response => {
+    if (readsPath(response.request(), healthPath) && response.ok()) selected = true;
+  });
+  page.on('requestfinished', /** 已完成请求不再占用并发。
+   * @param request - 完成的实际请求。 */ request => pending.delete(request));
+  page.on('requestfailed', /** 只把浏览器明确报告的取消计入结果。
+   * @param request - 失败或取消的实际请求。 */ request => {
+    if (pending.delete(request)) state.cancelled += Number(request.failure()?.errorText === 'net::ERR_ABORTED');
+  });
+  return state;
+}
+
+/** 记录应用的备用结果和实际调度额度，不读取节点标识。
+ * @param page - 本例实际启动的页面。 */
+async function watchStandbySignals(page: Page) {
+  const signals: StandbySignal[] = [];
+  const limits: number[] = [];
+  await page.exposeFunction('__recordStandbySignal', /** 收集备用状态及预算。
+   * @param signal - 应用发出的备用状态及可选预算。 */ (signal: StandbySignal) => signals.push(signal));
+  await page.exposeFunction('__recordStandbyLimit', /** 收集后台实际使用的并发限制。
+   * @param limit - 后台调度可用的并发槽位数。 */ (limit: number) => limits.push(limit));
+  await page.addInitScript(`window.addEventListener('laiwan:connection-diagnostic', ({ detail }) => {
+    if (['selection.standby-ready', 'selection.standby-deadline'].includes(detail.event)) {
+      window.__recordStandbySignal({ event: detail.event, timeoutMs: detail.timeoutMs });
+    }
+    if (detail.event === 'selection.start' && detail.phase !== 'Bootstrap host') {
+      window.__recordStandbyLimit(detail.limit);
+    }
+  });`);
+  return { signals, limits };
+}
+
+/** 先允许首台健康响应，直到首个大厅读取开始才考虑释放剩余响应。
+ * @param page - 已确认测试版的实际页面。
+ * @param proxy - 当前浏览器使用的隔离代理。
+ * @param signals - 已收到的备用状态。
+ * @param pendingProbes - 浏览器实测仍在途的健康请求。
+ * @param outcome - 是否允许备用成功。 */
+async function startHallBeforeStandby(page: Page, proxy: Mitmproxy, signals: StandbySignal[],
+  pendingProbes: Set<Request>, outcome: StandbyOutcome) {
+  const firstHallRead = page.waitForRequest(/** 等待大厅真正发出读取。
+   * @param request - 当前启动的网络请求。 */ request => readsPath(request, hallPath));
+  await proxy.command('fixtures/select', { name: standbyScene, phase: 'first' });
+  await firstHallRead;
+  expect(signals, '发出第一个大厅请求时，备用仍在等待且预算尚未耗尽').toEqual([]);
+  expect(pendingProbes.size, '首台就绪后最多保留一条探测请求').toBeLessThanOrEqual(1);
+  if (outcome === 'release') await proxy.command('fixtures/select', { name: standbyScene, phase: 'release' });
+}
 
 /**
  * 真实 staging 页面上的弱网行为回归。
@@ -15,6 +94,43 @@ test.describe('H5 弱网行为', /** 覆盖H5 弱网行为。 */ () => {
  * @param root0 - 当前调用提供的页面、账号或其他夹具。 */ async ({ context }) => {
     await initializePage(context);
   });
+
+  for (const outcome of ['release', 'expire'] as const) {
+    test(`首台健康即进入大厅，备用${outcome === 'release' ? '随后就绪' : '到期取消'}`, /** 用受控健康响应和真实大厅读取验证启动、备用与取消。
+     * @param fixtures - 本例独立的浏览器页面及其网络代理。 */ async ({ page, mitmproxy }) => {
+      const health = watchHealthRequests(page);
+      const { signals, limits } = await watchStandbySignals(page);
+      await mitmproxy.command('fixtures/select', { name: standbyScene, phase: 'hold' });
+      try {
+        await page.goto(environment.stagingUrl, { waitUntil: 'domcontentloaded' });
+        await expect(page.getByTestId('staging-dialog')).toBeVisible({ timeout: 60_000 });
+        await confirmStagingNotice(page);
+        await expect.poll(/** 等初始三台探测已发出。
+         * @returns 首台返回前的请求峰值。 */ () => health.initialPeak).toBe(3);
+        await expect(page.getByTestId('hall-screen')).toBeHidden();
+        const [hallResponse] = await Promise.all([
+          page.waitForResponse(/** 保留第一个真实业务响应。
+           * @param response - 当前收到的网络响应。 */ response => readsPath(response.request(), hallPath)),
+          startHallBeforeStandby(page, mitmproxy, signals, health.pending, outcome),
+        ]);
+        expect(hallResponse.ok()).toBe(true);
+        await expect(page.getByTestId('hall-screen')).toBeVisible();
+        // 清单仍在等待时，预算截止也可以保存已经返回的健康备用。
+        const expectedSignals = outcome === 'release'
+          ? expect.arrayContaining([{ event: 'selection.standby-ready', timeoutMs: undefined }])
+          : [{ event: 'selection.standby-deadline', timeoutMs: 2500 }];
+        await expect.poll(/** 等应用主动完成备用阶段。
+         * @returns 已见到的备用结束及其预算。 */ () => signals).toEqual(expectedSignals);
+        await expect.poll(/** 检查真实网络在本轮结束后没有留存探测。
+         * @returns 仍在途的健康请求数。 */ () => health.pending.size).toBe(0);
+        // Chromium 可以在下一条请求开始后才上报旧请求已超时，改用应用的实际后台额度区分槽位。
+        expect(Math.max(0, ...limits)).toBeLessThanOrEqual(1);
+        expect(health.cancelled).toBeGreaterThanOrEqual(outcome === 'release' ? 1 : 2);
+      } finally {
+        await mitmproxy.command('fixtures/select', { name: standbyScene, phase: 'release' });
+      }
+    });
+  }
 
   test('大厅首屏超时显示提示，重试后恢复真实牌局列表', /** 验证大厅首屏超时显示提示，重试后恢复真实牌局列表。
  * @param root0 - 当前调用提供的页面、账号或其他夹具。 */ async ({ page, mitmproxy }) => {

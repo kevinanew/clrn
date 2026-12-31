@@ -40,6 +40,7 @@ E2E 和视觉 fixture 分别使用各自子项目的 Playwright 版本，复用�
 | 同上：完整伪造 `PUT /v10/wallet/user` | 固定老虎机工具栏余额 | 删除覆盖，使用真实钱包；动画断言从真实响应读取金币/钻石，不降低数字控件断言 |
 | `animations/skeleton.spec.ts`：俱乐部列表和详情 | 两条骨架脉冲动画 | `club-skeleton`；列表仅匹配已绑定账号的单一 `user_id`，详情仅匹配确切虚拟批次，`hold/release` 控制等待 |
 | `cases/launch/launch.spec.ts`：`GET /node/v1/status` 暂缓 | 截启动加载页 | 仅 `launch` 暂缓，释放后继续真实健康探测；正常场景不延迟、不伪造健康 |
+| `e2e/network-resilience.spec.ts`：`GET /node/v1/status` 分阶段放行 | 验证首台放行与备用探测 | 仅 `public-api-standby` 使用 `server_load: normal` 夹具，先放行首台，其他探测等首个大厅读取或取消；CORS 预检、候选清单和大厅读取透传 |
 | `animations/texasFeedback.ts`：`PUT /v10/texas_holdem/room/room/user_settings/{enable,disable}_auto_rebuy` | 加载旋转图标 | `auto-rebuy`；必须先观测本账号成功建房响应；释放等待后仍隔离写入，其他房间透传 |
 | `interactions/fixtures.ts`：大厅版本、维护提醒 | 全局稳定化 | 删除覆盖，保留真实 worker 登录和正常初始化 |
 | `interactions/pagination.spec.ts`：`GET /v10/buy_in/auditor/user/applications/{pending,processed}` | 横滑、触底分页、末页停止 | `pagination`；绑定当前会话 user，12+3 条、唯一下一页游标，错误游标明确失败；不审批 |
