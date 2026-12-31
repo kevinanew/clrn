@@ -16,4 +16,4 @@ cd visual
 VISUAL_FILTER=launch_ pnpm run test:all
 ```
 
-Linux 基准通过 `visual.yml` 的手动任务生成：`suite=app`、`mode=reference`、`filter=launch_`；审查下载的完整 PNG 后提交，再以 `mode=compare` 验证。
+使用 [Linux 本机基准流程](../../README.md#ci)生成并审查 PNG，选定 `VISUAL_SUITE=app` 和 `VISUAL_FILTER=launch_`。提交审查后的基准，再以 `mode=compare` 验证。

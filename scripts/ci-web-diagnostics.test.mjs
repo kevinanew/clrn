@@ -1,4 +1,4 @@
-/** 验证未开始测试和收尾中断时的下载包，不依赖浏览器或真实服务。 */
+/** 验证未开始测试和收尾中断时的任务摘要，不依赖浏览器或真实服务。 */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, readFile, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -6,18 +6,20 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { summarizeWebDiagnostics } from './ci-web-diagnostics.mjs';
 
-test('采集目录缺失仍生成附件说明，不能把缺日志报告成没有错误', /** 检查缺失来源的明确说明及可下载清单。
+test('采集目录缺失仍生成摘要说明，不能把缺日志报告成没有错误', /** 检查缺失来源的明确说明及本机清单。
  * @param context - 测试清理接口。
  */ async context => {
   const root = await mkdtemp(path.join(tmpdir(), 'clrn-summary-missing-'));
   context.after(/** 删除本轮摘要测试目录。 */ () => rm(root, { force: true, recursive: true }));
   const directory = path.join(root, 'missing');
-  const result = await summarizeWebDiagnostics(directory, null);
+  const summaryFile = path.join(root, 'step-summary.md');
+  const result = await summarizeWebDiagnostics(directory, summaryFile);
   assert.equal(result.cases, 0);
   const summary = await readFile(path.join(directory, 'README.md'), 'utf8');
   assert.ok(summary.includes('未取得用例记录'));
   assert.ok(summary.includes('不表示没有错误'));
-  assert.ok(summary.includes('Artifacts'));
+  assert.ok(summary.includes('任务摘要和日志'));
+  assert.equal(await readFile(summaryFile, 'utf8'), summary);
   const manifest = JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8'));
   assert.equal(manifest.sources.backend, '不可获取');
   assert.equal(manifest.sources.browser.files, 0);

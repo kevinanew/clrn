@@ -108,7 +108,7 @@ function sourceAvailability(inventory) {
 }
 
 /**
- * 生成摘要、来源限制和完整清单，供所有 Web 工作流下载。
+ * 生成任务摘要，并将完整清单写入本机诊断目录。
  * @param directory - 持续日志目录。
  * @param summaryFile - 可选的 GitHub Summary 入口；传 null 可禁用。
  */
@@ -116,11 +116,11 @@ export async function summarizeWebDiagnostics(directory = '.ci-diagnostics', sum
   await mkdir(directory, { recursive: true });
   const files = await filesIn(directory);
   const lines = ['# Web CI 诊断', '',
-    '下载：GitHub → Actions → 本次运行 → Artifacts → web-diagnostics-*。保留 14 天。', '',
+    'GitHub Actions 的任务摘要和日志提供脱敏诊断。完整文件可在本机复现时查看。', '',
     'driver-completed 只说明驱动执行；应用处理须由对应断言或已有应用事件证实。',
     '未收到响应时 status=unavailable，不能据此推断 HTTP 500。',
     '应用未暴露的操作/切线原因、后端内部日志和构建已移除的输出均不可观测。',
-    '无输出或采集不可用不表示没有错误。runner 被强制终止/失联时无法保证收尾和上传。', '',
+    '无输出或采集不可用不表示没有错误。runner 被强制终止/失联时无法保证收尾并生成摘要。', '',
     '浏览器、测试执行、代理输出每源最多 8 MiB，保留最早事件；每字段最多 2000 字符。',
     '*-manifest.json 记录保留时间范围、准确丢弃条数/字节及文本截断字符数。',
     '既有连接/代理历史为最近 5000 事件，独立记录 dropped。Release 日志的容量见其清单。', '',
@@ -165,8 +165,8 @@ export async function summarizeWebDiagnostics(directory = '.ci-diagnostics', sum
    */ file => `- ${file.file} (${file.bytes} bytes)`), '- README.md / manifest.json（本次生成的摘要和清单）');
   const summary = lines.join('\n') + '\n';
   await writeFile(path.join(directory, 'README.md'), summary);
-  if (summaryFile) await appendFile(summaryFile,
-    summary.slice(0, 100000) + '\n完整摘要和清单见诊断附件 README.md / manifest.json。\n');
+  if (summaryFile) await appendFile(summaryFile, summary.length <= 100000 ? summary
+    : summary.slice(0, 100000) + '\n本页摘要已截断；请结合任务日志或在本机复现。\n');
   return { cases, files: inventory.length };
 }
 

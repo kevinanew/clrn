@@ -269,22 +269,28 @@ cd visual && VISUAL_FILTER=zh-Hans_desktop pnpm run test     # 只跑简中桌�
 均访问线上并检查三种语言的完整场景，共 1434 张截图。部署记录单独推送到 `master` 时，
 由部署工作流调用画面测试，避免同一部署重复运行；仓库没有定时画面任务。
 CI 按「应用 app」「德州 texas」「拼三张 zhajinhua」和三种语言拆为九个独立任务并行执行。
-应用每种语言覆盖 237 张，德州每种语言覆盖 190 张，拼三张覆盖 52 张，各任务分别保存失败报告。
+应用每种语言覆盖 237 张，德州每种语言覆盖 190 张，拼三张覆盖 52 张，各任务在运行摘要中记录失败信息。
 不需要应用仓库 deploy key、Freshchat 构建配置或应用依赖。
 手动触发可用 `suite` 选择 `all`、`app`、`texas` 或 `zhajinhua`，只重跑所需部分。
-手动 `mode=reference` 在 Linux 中生成基准并上传 reference artifact，供下载和审查，
-不会自动提交图片；`filter` 应选择已经确认需要更新的场景。所有套件均重采所选画面，
+手动 `mode=reference` 在 Linux 中验证基准生成，任务日志列出候选变更。
+`filter` 应选择已经确认需要更新的场景。所有套件均重采所选画面，
 包括容差内的预期文案变化，不再需要额外刷新开关。生成新图片时跳过依赖已有图片的完整性检查。
 只有确认属于预期应用变化才能采集；逐图核对实际图和差异，审核后再独立运行 compare。
-失败时的 reference artifact 可能不完整，需先修复并跑通；提交后 `mode=compare` 和 push CI
-会执行完整检查和截图对比。
+人工审查时检出同一提交，按[应用部署联动](../README.md#应用部署联动)准备相同 H5 Release，
+在与 CI 相同的 Linux Playwright 环境运行对应命令并查看本机文件。
+静态基准使用 `VISUAL_SUITE`、`VISUAL_LOCALES` 和 `VISUAL_FILTER` 选定场景，再执行
+`node ../scripts/with-release-web-server.mjs pnpm exec tsx run-visual.ts reference`。
+动画候选按工作流设置 `VISUAL_SUITE` 和 `ANIMATION_PART`，执行
+`node ../scripts/with-release-web-server.mjs pnpm run test:animations:ci --update-snapshots`，
+随后用同一命令的 `--repeat-each=3` 替代 `--update-snapshots` 验证。
+人工审查通过后提交基准，再运行比较。
 类型检查和场景配置测试只在简中应用任务运行一次（仅跑某个玩法时由其简中任务执行）；
 浏览器辅助测试属于应用，只在简中应用任务运行；
 本机运行比较或采集仍会执行浏览器辅助测试。`approve` 仅映射到 `reference`，
 不会自动筛选上轮失败场景；需要 `VISUAL_FILTER` 明确选择范围。
 结果反映运行时已部署版本，不代表测试仓库提交已部署到应用。
 
-失败上传 HTML 报告与截图；关闭网络 trace，不上传 `auth-state.json`。
+失败时查看任务摘要和日志。需要 HTML 报告及截图时，在 Linux 环境复现并检查本机输出。网络 trace 保持关闭。
 每种语言、视口和业务状态只保留当前基准；磁盘图片与场景清单逐项一致，旧版本由 Git 历史保存。
 德州通过 mitmproxy 回放固定牌局和弹窗数据，所有入口仍由实际 UI 点击打开。
 覆盖清单、协议和当前源码限制见 [COVERAGE.md](cases/texas-holdem/COVERAGE.md)。

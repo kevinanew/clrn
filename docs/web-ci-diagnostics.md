@@ -1,13 +1,16 @@
-# Web CI 日志下载
+# Web CI 诊断摘要
 
-在 GitHub → Actions → 本次运行 → Artifacts 下载
-`web-diagnostics-<套件/分片>-<run ID>-<run attempt>`，也可使用本任务 Summary 的下载链接。
-E2E、线上功能、交互/Freshchat、静态视觉、动画统一保存 14 天；成功、测试失败和超时都执行上传。
-取消时尽可能上传已经落盘的部分；runner 被强制结束、失联、上传服务不可用时无法保证附件完整。
+在 GitHub Actions 打开本次运行的任务摘要，查看脱敏的用例结果、失败步骤和关键错误。
+E2E、线上功能、交互/Freshchat、静态视觉和动画均在任务收尾时生成摘要。
+取消、超时或 runner 失联时，摘要可能未能写入，可查看已产生的任务日志。
 
-先阅读包内 `README.md`：它给出原始用例结果、失败步骤、关键错误和文件目录。
-`manifest.json` 是完整文件清单，`identity.json` 关联 run ID、attempt、测试提交、应用提交、Release 和分片。
-`releaseServerId` 关联同轮静态服务；浏览器事件的 `contextId` / `pageId` 区分手动上下文和新页面。
+需要完整 Playwright HTML、原始截图、动画候选图或逐事件时间线时，按
+[本地复现说明](../README.md#应用部署联动)检出相同测试提交，使用相同 H5 Release 重跑对应命令。
+CI 不上传诊断文件或截图。静态和动画基准的人工审查在 Linux 本机完成，见[视觉测试说明](../visual/README.md#ci)。
+
+本机收尾后，`.ci-diagnostics/README.md` 给出完整摘要，`manifest.json` 记录文件清单。
+`identity.json` 关联运行编号、重试次数、测试提交、应用提交、Release 和分片。
+`releaseServerId` 关联同轮静态服务，浏览器事件的 `contextId` / `pageId` 区分上下文和页面。
 每次 Playwright 命令创建独立会话；每个用例、项目/视口、worker、重复及重试都有独立目录。
 后续成功重试、候选基准比较、图集时钟对照及后续测试命令不会覆盖初次失败。
 
@@ -22,7 +25,6 @@ E2E、线上功能、交互/Freshchat、静态视觉、动画统一保存 14 天
 | `auth-*` | 视觉测试正式用例之前的登录态采集及验证上下文输出 |
 | `*-manifest.json` | 各来源容量、保留时间范围、丢弃和截断统计 |
 
-原有 Playwright HTML、截图差异和动画报告继续由现有 Artifact 保存。
 未启用录像的测试不会新增录像；不会开启网络 trace 或原始流量录制。
 
 `test.step-start` 表示驱动发出操作，`driver-completed` 表示驱动完成，不能据此认定应用已经处理。
@@ -46,7 +48,6 @@ Release 服务保留最早 10000 事件并记录丢弃量；既有连接及代�
 
 应用未输出、构建时删除、系统已覆盖的日志，以及未接入的后端内部日志均不可恢复。
 缺少日志不能证明没有发生错误；采集不可用、未开始测试或收尾未完成都应结合 Actions 原步骤判断。
-应用代码、视觉阈值、重试次数、账号隔离和合并门禁保持原有规则。
 
 本机仅验证本次日志链路，无需真实账号或业务服务：
 
@@ -58,4 +59,4 @@ node --test --test-name-pattern='完整测试命令' scripts/release-web.test.mj
 浏览器自测使用已安装的 Chromium 和 Python 标准库测试源，覆盖成功、受控失败、超时、重试成功、
 早期 console、新页面、真实 503、无响应断连、截图关联及公开哨兵脱敏，并确认失败退出码未被覆盖。
 手动上下文及真实页面崩溃也有独立关联；Release 测试验证成功、失败和取消后的清理日志。
-输入自测还覆盖移动/桌面视口和简繁英语言下的 fill、type、insertText、嵌套标题及最终汇总附件。
+输入自测还覆盖移动/桌面视口和简繁英语言下的 fill、type、insertText、嵌套标题及最终任务摘要。
