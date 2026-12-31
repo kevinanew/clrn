@@ -10,10 +10,10 @@ const localizedSteps = [
     "4. Toque em Abrir para iniciar o GoPlay360",
   ] },
   { language: "en", steps: [
-    "1. On Your Android Device, tap the PlayStore icon open the App",
+    "1. On your Android device, open the Play Store.",
     "2. Search for GoPlay360 in the search bar at the top of the screen",
-    "3. Click the install and once it finish it show this",
-    "4. Tap on the open button to lunch the GoPlay360",
+    "3. Tap Install and wait for the installation to finish.",
+    "4. Tap Open to launch GoPlay360.",
   ] },
   { language: "es", steps: [
     "1. En tu dispositivo Android, abre la Play Store",
