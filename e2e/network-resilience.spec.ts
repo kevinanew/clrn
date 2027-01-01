@@ -1,6 +1,11 @@
+import assert from 'node:assert/strict';
+import type { TestInfo } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { expect, test } from './helpers/mitmproxy';
 import { initializePage, openHall, openUsernameLogin, signIn } from './helpers/page';
 import { clickAfterSignInNotices } from './cases/_shared/sign-in-notices';
+import { diagnosticCaseDirectory } from './helpers/diagnostic-log';
 
 /**
  * 真实 staging 页面上的弱网行为回归。
@@ -39,6 +44,7 @@ test.describe('H5 弱网行为', /** 覆盖H5 弱网行为。 */ () => {
     await expect(page.getByTestId('hall-api-error-alert')).not.toBeVisible();
     const room = page.getByTestId('match-game-item-texas_holdem-tourists');
     await expect(room.getByTestId('match-game-bet-info')).toHaveText(/^\d+\s*\/\s*\d+$/);
+    if (process.env.CLRN_ASSERT_PROXY_DIAGNOSTICS === '1') await assertHallDiagnostics(test.info());
   });
 
   test('用户名登录接口失败后退出 loading 并显示错误提示', /** 验证用户名登录接口失败后退出 loading 并显示错误提示。
@@ -122,3 +128,61 @@ test.describe('H5 弱网行为', /** 覆盖H5 弱网行为。 */ () => {
     await expect(page.locator('[data-testid="club-list-load-error"]')).not.toBeVisible();
   });
 });
+
+type HallDiagnostic = {
+  origin: string;
+  operation: string;
+  path: string;
+  event: string;
+  sequence: number;
+  attempt: number;
+  operationId: string;
+  sessionId: string;
+  build: string;
+  response?: string;
+  httpStatus?: number;
+  errorCategory?: string;
+};
+
+/**
+ * 从真正生成的浏览器附件读取大厅公共 API 事件，排除浏览器自己的网络日志。
+ * @param info - 当前 Playwright 测试身份。
+ */
+async function readHallDiagnostics(info: TestInfo): Promise<HallDiagnostic[]> {
+  const log = await readFile(path.join(diagnosticCaseDirectory(info), 'browser.jsonl'), 'utf8');
+  return log.trim().split('\n').map(/** 从同一测试的 JSONL 附件读取单条事件。
+   * @param line - 单行 JSON。 */ (line): HallDiagnostic => JSON.parse(line))
+    .filter(/** 只分析该公共接口实际发出的应用事件。
+     * @param event - 浏览器附件中的诊断事件。 */ event => event.origin === 'application'
+      && event.operation === 'public-http' && event.path === '/public/v1/hall_matching/available.json');
+}
+
+/**
+ * 验证真正的大厅超时，以及点击重试后的独立成功请求。
+ * @param info - 当前 Playwright 测试身份。
+ */
+async function assertHallDiagnostics(info: TestInfo): Promise<void> {
+  const expectedBuild = process.env.CLRN_EXPECTED_APPLICATION_COMMIT;
+  assert.ok(expectedBuild, '请用已校验的固定 H5 Release 执行诊断验收');
+  const events = await readHallDiagnostics(info);
+  const failed = events.find(/** 仅认定应用实际分类为超时的请求失败。
+   * @param event - 大厅诊断事件。 */ event => event.event === 'http.failed' && event.errorCategory === 'timeout');
+  assert.ok(failed, '首次大厅超时应保留应用诊断');
+  expect(failed.response).toBe('unavailable');
+  expect(failed.httpStatus).toBeUndefined();
+  expect(failed.build).toMatch(/^[a-f0-9]{7,40}$/);
+  expect(expectedBuild.startsWith(failed.build)).toBe(true);
+  const operation = events.filter(/** 关联同一应用会话中请求的起点和结果。
+   * @param event - 大厅诊断事件。 */ event => event.sessionId === failed.sessionId && event.operationId === failed.operationId);
+  const start = operation.find(/** 匹配产生本次超时的同一次发送。
+   * @param event - 同一应用操作的事件。 */ event => event.event === 'http.start' && event.attempt === failed.attempt);
+  assert.ok(start, '同一次超时应能关联请求起点');
+  expect(start.sequence).toBeLessThan(failed.sequence);
+  const recovered = events.find(/** 获取随后从浏览器读到的实际成功响应。
+   * @param event - 单次大厅请求事件。 */ event => event.event === 'http.succeeded' && event.sequence > failed.sequence);
+  assert.ok(recovered, '点击重试并恢复大厅应保存成功诊断');
+  expect(recovered.sessionId).toBe(failed.sessionId);
+  expect(recovered.operationId).not.toBe(failed.operationId);
+  expect(recovered.response).toBe('received');
+  expect(recovered.httpStatus).toBe(200);
+}
