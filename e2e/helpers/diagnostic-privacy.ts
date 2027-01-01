@@ -1,4 +1,4 @@
-/** 只修改日志副本；连接资料使用 laiwan_proxy 逻辑标签，不影响真实请求。 */
+/** 只修改日志副本；连接资料使用脱敏节点标识，不影响真实请求。 */
 import { safeDiagnosticReason } from '../../scripts/request-failure.cjs';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -6,6 +6,15 @@ import diagnosticPaths from '../mitmproxy/data/diagnostic-paths.json';
 
 const pathTemplates = diagnosticPaths.map(/** 将当前条目映射为`{ path, segments: path.split('/') }`。
  * @param path - 当前操作使用的 path。 */ path => ({ path, segments: path.split('/') }));
+// 应用补充的接口模板只匹配原样固定值，不从原始路径提取动态参数。
+const applicationPaths = new Set([
+  '/:unknown', '/node/v1/utc',
+  '/v1/mission/treasure_chest/:value', '/v2/mission/treasure_chest/:value',
+  '/v5/user/login/phone/password', '/v5/user/register/guest',
+  '/v10/buy_in/:value/audit', '/v10/club/:value/profile', '/v10/room_message/:value/text',
+  '/v10/texas_holdem/room/:value', '/v10/texas_holdem/user/:value/hand_prediction/record',
+  '/v11/room_message/:value/sticker', '/v11/room_message/:value/canned_message', '/v11/user/:value/permission/:value/room',
+]);
 
 /**
  * 只输出已登记的操作模板，实体段、未知入口和查询参数都不进入日志。
@@ -27,7 +36,7 @@ export function diagnosticPath(value: unknown): string {
  * @param address - 域名、完整地址或已脱敏的节点标签。
  */
 export function diagnosticNode(address: string): string {
-  if (/^laiwan_proxy-[a-f0-9]{12}$/.test(address)) return address;
+  if (/^(?:laiwan_proxy-[a-f0-9]{12}|node-(?:[1-9]\d{0,8}|unknown))$/.test(address)) return address;
   try {
     const host = new URL(nodeAddress(address)).hostname.replace(/^\[|\]$/g, '');
     return `laiwan_proxy-${createHash('sha256').update(host).digest('hex').slice(0, 12)}`;
@@ -64,6 +73,16 @@ const allowedFields = new Set(['event', 'source', 'node', 'path', 'method', 'sta
 const nodeFields = new Set(['node', 'candidates', 'selected', 'excluded', 'before', 'after']);
 
 type SafeField = string | number | boolean | string[];
+
+const applicationEventNames = new Set([
+  'selection.cache', 'selection.complete', 'selection.failed', 'selection.filter', 'selection.start',
+  'connection.all-disconnected', 'connection.connected', 'connection.disconnected', 'connection.excluded',
+  'connection.exit-requested', 'connection.failed', 'connection.prepare', 'connection.prepare-failed',
+  'connection.retry', 'connection.ready', 'connection.room-state',
+  'connection.rpc-start', 'connection.rpc-succeeded', 'connection.rpc-failed',
+  'connection.start', 'connection.subscription-ended', 'connection.subscription-failed',
+  'connection.subscription-ready', 'connection.subscription-start', 'connection.switch-skipped', 'connection.switched',
+]);
 
 /**
  * 验证请求路径入口，拒绝非路径及协议相对地址。
@@ -109,8 +128,16 @@ function matchStatus(item: unknown, allowed: string[]): string {
  * @param item - 外部事件名。
  */
 function eventName(item: unknown): string {
-  return typeof item === 'string' && /^(?:application|http|nodes?|page|probe|proxy|test|ui|websocket)\.[a-z][a-z-]*$/.test(item)
-    ? item : 'application.event';
+  return typeof item === 'string' && isKnownEvent(item) ? item : 'application.event';
+}
+
+/**
+ * 应用选线和连接名称采用固定值，原有采集分类继续兼容。
+ * @param item - 外部事件名。
+ */
+function isKnownEvent(item: string): boolean {
+  return applicationEventNames.has(item)
+    || /^(?:application|http|nodes?|page|probe|proxy|test|ui|websocket)\.[a-z][a-z-]*$/.test(item);
 }
 
 /**
@@ -121,7 +148,48 @@ function observedBoolean(item: unknown): SafeField {
   return typeof item === 'boolean' ? item : 'unavailable';
 }
 
-const fieldSanitizers: Record<string, (item: unknown) => SafeField> = {
+/**
+ * 匹配应用生成的关联标识和构建版本，丢弃自由文本。
+ * @param pattern - 仅接受的固定标识格式。
+ */
+function matchingText(pattern: RegExp): (item: unknown) => string | undefined {
+  return (/** 仅保留符合格式的文本。
+   * @param item - 应用诊断字段。 */ item => typeof item === 'string' && pattern.test(item) ? item : undefined);
+}
+
+/**
+ * 保留有界的整数计数、时间和代码。
+ * @param minimum - 最小有效值。
+ * @param maximum - 最大有效值。
+ */
+function integerField(minimum: number, maximum = Number.MAX_SAFE_INTEGER): (item: unknown) => number | undefined {
+  return (/** 拒绝非整数和范围外的字段值。
+   * @param item - 应用诊断字段。 */ item => {
+    if (!Number.isInteger(item)) return undefined;
+    const value = item as number;
+    return Math.min(Math.max(value, minimum), maximum) === value ? value : undefined;
+  });
+}
+
+/**
+ * 保留应用固定模板，包括它明确标记为未知的请求路径。
+ * @param item - 应用、浏览器或代理的路径字段。
+ */
+function eventPath(item: unknown): string {
+  if (typeof item === 'string' && applicationPaths.has(item)) return item;
+  return diagnosticPath(item);
+}
+
+/**
+ * 保留应用已明确分类的原因，其余由既有诊断错误规则清理。
+ * @param item - 诊断事件的原因。
+ */
+function eventReason(item: unknown): string {
+  if (typeof item === 'string' && /^(?:client|ping timeout|HTTP [1-5]\d\d|后台状态暂停自动换线|活动线路断开|已选中可用节点)$/.test(item)) return item;
+  return safeDiagnosticReason(item);
+}
+
+const fieldSanitizers: Record<string, (item: unknown) => SafeField | undefined> = {
   /** 清理来源匹配状态。
    * @param item - 外部状态。 */
   originMatch: item => matchStatus(item, originMatches),
@@ -139,7 +207,25 @@ const fieldSanitizers: Record<string, (item: unknown) => SafeField> = {
    * @param item - 预检关联状态。 */
   preflightAssociation: item => matchStatus(item, ['unknown']),
   requestBodyReceived: observedBoolean, responseHeadersReceived: observedBoolean, responseBodyReceived: observedBoolean,
-  reason: safeDiagnosticReason, event: eventName, path: diagnosticPath,
+  reason: eventReason, event: eventName, path: eventPath,
+  sessionId: matchingText(/^session-\d{1,13}-[a-z0-9]{1,16}$/),
+  operationId: matchingText(/^operation-[1-9]\d{0,11}$/),
+  parentOperationId: matchingText(/^operation-[1-9]\d{0,11}$/),
+  selectionId: matchingText(/^selection-[1-9]\d{0,11}$/),
+  subscriptionId: matchingText(/^subscription-[1-9]\d{0,11}$/),
+  sequence: integerField(1),
+  timestamp: integerField(0),
+  platform: matchingText(/^(?:android|ios|web)$/),
+  build: matchingText(/^(?:[0-9a-f]{7,40}|unavailable)$/i),
+  appState: matchingText(/^(?:active|background|inactive|unknown|extension|unavailable)$/),
+  httpStatus: integerField(100, 599),
+  businessCode: integerField(-2147483648, 2147483647),
+  rpcCode: integerField(-2147483648, 2147483647),
+  errorCategory: matchingText(/^(?:http|business|rpc|cancelled|network|timeout|parse|no-response|application|unavailable)$/),
+  transportCode: matchingText(/^(?:ECONNABORTED|ECONNRESET|ECONNREFUSED|ENETUNREACH|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ERR_CANCELED|ERR_NETWORK|ERR_BAD_RESPONSE|ERR_BAD_REQUEST|ERR_TLS_CERT_ALTNAME_INVALID|CERT_HAS_EXPIRED|DEPTH_ZERO_SELF_SIGNED_CERT)$/),
+  decisionReason: matchingText(/^(?:offline|retry-limit|application-error|ineligible-error|host-unavailable|unhealthy-host|same-host|selection-failed|client|background|active-disconnected|first-healthy|heartbeat-timeout|no-candidate|not-connected|user-retry|replacement|app-resumed)$/),
+  role: matchingText(/^(?:active|standby|public)$/),
+  previousNode: matchingText(/^node-(?:[1-9]\d{0,8}|unknown)$/),
 };
 
 /**
@@ -190,12 +276,13 @@ function isEventObject(value: unknown): value is Record<string, unknown> {
 export function diagnosticFields(value: unknown): Record<string, SafeField> {
   if (!isEventObject(value)) return {};
   const result: Record<string, SafeField> = {};
-  Object.entries(value).filter(/** 只处理白名单字段。
-   * @param entry - 字段和值。 */ ([key]) => allowedFields.has(key)).forEach(/** 保留成功清理的值。
-   * @param entry - 白名单字段和值。 */ ([key, item]) => {
-    const safe = sanitizeField(key, item);
-    if (safe !== undefined) result[key] = safe;
-  });
+  Object.entries(value).filter(/** 仅清理固定字段和有专用校验的字段。
+   * @param entry - 外部字段和值。 */ ([key]) => allowedFields.has(key) || Object.hasOwn(fieldSanitizers, key))
+    .forEach(/** 保留白名单中成功清理的值。
+   * @param entry - 外部字段和值。 */ ([key, item]) => {
+      const safe = sanitizeField(key, item);
+      if (safe !== undefined) result[key] = safe;
+    });
   return result;
 }
 

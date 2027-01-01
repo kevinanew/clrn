@@ -5,6 +5,37 @@ import { diagnosticFields, diagnosticNode, diagnosticText } from './diagnostic-p
 import { DiagnosticRecorder } from './diagnostic-recorder';
 import diagnosticPaths from '../mitmproxy/data/diagnostic-paths.json';
 
+test('应用选线和订阅事件的逻辑节点、重试关联及状态在重复脱敏后保留', /** 验证应用与采集器的字段契约。 */ () => {
+  const clean = {
+    event: 'connection.rpc-failed', sessionId: 'session-1798761600000-test', sequence: 13,
+    timestamp: 1798761600000, appState: 'active', operationId: 'operation-1', parentOperationId: 'operation-9',
+    connectionId: 'connection-2',
+    selectionId: 'selection-3', subscriptionId: 'subscription-4', attempt: 2, node: 'node-1',
+    previousNode: 'node-unknown', selected: ['node-1', 'node-2'], errorCategory: 'rpc', rpcCode: -32000,
+    decisionReason: 'active-disconnected', role: 'active', reason: 'ping timeout', transportCode: 'ETIMEDOUT', path: '/:unknown',
+  };
+  const fields = diagnosticFields({ ...clean, responseBody: { token: 'public-sentinel' } });
+  assert.deepEqual(fields, clean);
+  assert.deepEqual(diagnosticFields(fields), clean);
+  const recorder = new DiagnosticRecorder();
+  recorder.record(clean.event, clean);
+  assert.deepEqual(recorder.snapshot().events[0], { ...clean, observedAt: recorder.events[0].observedAt });
+  assert.deepEqual(diagnosticFields({ event: 'connection.room-state', path: '/v10/texas_holdem/room/:value' }),
+    { event: 'connection.room-state', path: '/v10/texas_holdem/room/:value' });
+  assert.deepEqual(diagnosticFields({ event: 'connection.exit-requested' }), { event: 'connection.exit-requested' });
+});
+
+test('关联和错误字段拒绝任意文本和超界值，仅保留安全请求模板', /** 不允许添加诊断字段后绕过脱敏。 */ () => {
+  const fields = diagnosticFields({ event: 'selection.private-field', sessionId: 'session-1798761600000-SECRET',
+    sequence: 0, timestamp: 'public-sentinel', operationId: 'operation-x', parentOperationId: 'operation-private',
+    selectionId: 'selection-0',
+    subscriptionId: 'subscription-hunter', previousNode: 'api.fixture.invalid', httpStatus: 600,
+    businessCode: 'public-sentinel', rpcCode: -2.5, errorCategory: 'unregistered-error',
+    transportCode: 'ERR_PRIVATE_SENTINEL', decisionReason: 'Bearer public-sentinel', role: 'custom-role',
+    path: '/v11/user/:value/permission/:value/room', appState: 'private-app-state', build: 'private-build' });
+  assert.deepEqual(fields, { event: 'application.event', path: '/v11/user/:value/permission/:value/room' });
+});
+
 test('连接地址与认证参数不进入诊断，节点标签与 Python 保持一致', /** 验证连接地址与认证参数不进入诊断，节点标签与 Python 保持一致。 */ () => {
   const host = 'api.fixture.invalid';
   const address = `wss://user:password@${host}:9443/private-entry?access_token=secret#credential`;

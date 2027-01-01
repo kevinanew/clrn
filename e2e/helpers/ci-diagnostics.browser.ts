@@ -148,6 +148,7 @@ for (const project of ['e2e', 'visual']) test(`${project} 公共 fixture 保存�
     assert.ok(browser.some(/** 应用已有事件仍保持原逻辑名称。
      * @param event - 浏览器事件。
      */ event => event.event === 'probe.cache' && event.cacheAgeMs === 42));
+    assertApplicationRecovery(browser);
     assert.equal(await runNode([path.join(root, 'scripts/ci-web-diagnostics.mjs')], environment), 0);
     for (const file of await filesIn(environment.CLRN_DIAGNOSTICS_DIR)) {
       if (!/\.(json|jsonl|md)$/.test(file)) continue;
@@ -162,6 +163,44 @@ for (const project of ['e2e', 'visual']) test(`${project} 公共 fixture 保存�
     assert.ok(summary.includes('missing-target'));
     assert.ok(summary.includes('controlled-failure-marker'));
   });
+
+/**
+ * 核对报告器落盘的完整关联链，区分应用事件时间与收集时间。
+ * @param events - 同一次失败的持久化浏览器事件。
+ */
+function assertApplicationRecovery(events: Record<string, unknown>[]): void {
+  const recovery = events.filter(/** 查找启动页首次派发的模拟应用事件。
+   * @param event - 浏览器落盘事件。 */ event => event.origin === 'application'
+    && event.sessionId === 'session-1798761600000-test').slice(0, 4);
+  assert.deepEqual(recovery.map(/** 逐项保留应用操作顺序和关联字段。
+   * @param event - 本次模拟应用事件。 */ event => [event.event, event.sequence, event.operationId,
+    event.node, event.selectionId, event.timestamp]), [
+    ['http.failed', 1, 'operation-1', 'node-3', 'selection-2', 1798761600000],
+    ['selection.complete', 2, 'operation-1', 'node-3', 'selection-2', 1798761600000],
+    ['connection.subscription-ready', 3, 'operation-1', 'node-3', 'selection-2', 1798761600000],
+    ['http.failed', 4, 'operation-6', 'node-unknown', 'selection-2', 1798761600000],
+  ]);
+  const [failed, selection, ready, timeout] = recovery;
+  assert.equal(failed.httpStatus, 503);
+  assert.equal(failed.businessCode, 9);
+  assert.equal(failed.errorCategory, 'http');
+  assert.equal(failed.response, 'received');
+  assert.equal(failed.operation, 'public-http');
+  assert.equal(failed.platform, 'web');
+  assert.equal(failed.appState, 'active');
+  assert.equal(failed.build, '123abcdef456');
+  assert.notEqual(failed.timestamp, failed.observedAt);
+  assert.deepEqual(selection.selected, ['node-3']);
+  assert.equal(selection.previousNode, 'node-2');
+  assert.equal(selection.decisionReason, 'first-healthy');
+  assert.equal(ready.connectionId, 'connection-4');
+  assert.equal(ready.subscriptionId, 'subscription-5');
+  assert.equal(timeout.response, 'unavailable');
+  assert.equal(timeout.httpStatus, undefined);
+  assert.equal(timeout.transportCode, 'ETIMEDOUT');
+  assert.equal(timeout.operation, 'table-http');
+  assert.equal(timeout.path, '/:unknown');
+}
 
 for (const project of ['e2e', 'visual']) test(`${project} 手动 context 的 body PNG 在失败及后续报告清理后字节与用例归属不变`, { timeout: 120000 },
   /** 不启用自动截图，覆盖两种视口及简繁英的内存附件完整保全链路。

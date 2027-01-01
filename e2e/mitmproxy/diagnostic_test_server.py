@@ -10,6 +10,16 @@ console.log('payload={"nested":"public-body-sentinel"}');
 fetch('/503'); fetch('/drop').catch(()=>{});
 window.dispatchEvent(new CustomEvent('laiwan:connection-diagnostic',{
 detail:{event:'probe.cache',cacheAgeMs:42,token:'public-event-sentinel'}}));
+const session={sessionId:'session-1798761600000-test',timestamp:1798761600000,platform:'web',build:'123abcdef456',appState:'active',
+operationId:'operation-1',selectionId:'selection-2',node:'node-3'};
+for(const [event,fields] of [['http.failed',{sequence:1,httpStatus:503,businessCode:9,errorCategory:'http',
+response:'received',operation:'public-http'}],
+['selection.complete',{sequence:2,selected:['node-3'],previousNode:'node-2',decisionReason:'first-healthy'}],
+['connection.subscription-ready',{sequence:3,connectionId:'connection-4',subscriptionId:'subscription-5'}],
+['http.failed',{sequence:4,response:'unavailable',errorCategory:'timeout',operationId:'operation-6',
+operation:'table-http',transportCode:'ETIMEDOUT',path:'/:unknown',node:'node-unknown'}]]) {
+window.dispatchEvent(new CustomEvent('laiwan:connection-diagnostic',{detail:{...session,event,...fields}}));
+}
 setTimeout(()=>{throw new TypeError('controlled-page-error')}, 30);</script>'''
 
 

@@ -30,6 +30,14 @@ E2E、线上功能、交互/Freshchat、静态视觉、动画统一保存 14 天
 `status=unavailable response=not-received`；仅在实际收到响应时保存真实状态，不把断连推断成 HTTP 500。
 错误保留可观察到的类型、网络代码、阶段与状态；不会推测内部切线原因。
 
+新版应用的 HTTP、选线和连接事件在 `browser.jsonl` 中使用 `origin=application`。
+同一 `sessionId` 内按 `sequence` 查看应用顺序，并用 `operationId`、`selectionId`、`connectionId` 或 `subscriptionId`
+追踪各阶段。`timestamp` 是应用事件时间，`observedAt` 是测试收集时间。
+游戏 RPC 的 `parentOperationId` 关联同一牌桌操作。
+应用没有收到 HTTP 响应时为 `response=unavailable`，不会填 `httpStatus`。
+`httpStatus`、`businessCode` 和 `rpcCode` 分别对应传输、业务和 RPC。`node-` 加编号是当前应用会话的逻辑标签，
+不能跨会话或与浏览器、代理的 `laiwan_proxy-` 标签直接等同。`node-unknown` 和 `/:unknown` 是安全的未知标记。
+
 日志只修改副本，复用已有连接资料脱敏规则；不读取 console 参数对象，不收集认证缓存、请求/响应正文或头部。
 自由文本隐藏凭据字段、环境中的 Secret 值、认证串、地址和结构化对象/数组。
 stdout/stderr 按完整行脱敏，跨数据块的凭据不会拆开保存；未换行尾部只在正常收尾时输出。
@@ -59,3 +67,12 @@ node --test --test-name-pattern='完整测试命令' scripts/release-web.test.mj
 早期 console、新页面、真实 503、无响应断连、截图关联及公开哨兵脱敏，并确认失败退出码未被覆盖。
 手动上下文及真实页面崩溃也有独立关联；Release 测试验证成功、失败和取消后的清理日志。
 输入自测还覆盖移动/桌面视口和简繁英语言下的 fill、type、insertText、嵌套标题及最终汇总附件。
+
+固定候选构建验证时，按[本机 Release 启动流程](../README.md#应用部署联动)准备真实 H5 包，从 `e2e/` 运行：
+
+```sh
+CLRN_ASSERT_PROXY_DIAGNOSTICS=1 node ../scripts/with-release-web-server.mjs npm test -- network-resilience.spec.ts -g '大厅首屏超时'
+```
+
+测试通过独占代理只挂起大厅配置请求，使用实际应用展示错误并点击重试，随后从本次 `browser.jsonl` 核对构建、
+原请求超时与重试后 HTTP 200。过渡期间的参数用于在旧 Staging 与候选 Release 并存时选择新诊断断言。
