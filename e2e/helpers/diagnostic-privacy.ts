@@ -10,6 +10,7 @@ const pathTemplates = diagnosticPaths.map(/** 将当前条目映射为`{ path, s
 const applicationPaths = new Set([
   '/:unknown', '/node/v1/utc',
   '/v1/mission/treasure_chest/:value', '/v2/mission/treasure_chest/:value',
+  '/v1/zhajinhua/room/:value', '/v1/zhajinhua/room/:value/enter', '/v1/zhajinhua/room/:value/enter_and_sit',
   '/v5/user/login/phone/password', '/v5/user/register/guest',
   '/v10/buy_in/:value/audit', '/v10/club/:value/profile', '/v10/room_message/:value/text',
   '/v10/texas_holdem/room/:value', '/v10/texas_holdem/user/:value/hand_prediction/record',
@@ -75,7 +76,7 @@ const nodeFields = new Set(['node', 'candidates', 'selected', 'excluded', 'befor
 type SafeField = string | number | boolean | string[];
 
 const applicationEventNames = new Set([
-  'selection.cache', 'selection.complete', 'selection.failed', 'selection.filter', 'selection.start',
+  'selection.cache', 'selection.complete', 'selection.failed', 'selection.filter', 'selection.joined', 'selection.start',
   'connection.all-disconnected', 'connection.connected', 'connection.disconnected', 'connection.excluded',
   'connection.exit-requested', 'connection.failed', 'connection.prepare', 'connection.prepare-failed',
   'connection.retry', 'connection.ready', 'connection.room-state',

@@ -76,3 +76,14 @@ CLRN_ASSERT_PROXY_DIAGNOSTICS=1 node ../scripts/with-release-web-server.mjs npm 
 
 测试通过独占代理只挂起大厅配置请求，使用实际应用展示错误并点击重试，随后从本次 `browser.jsonl` 核对构建、
 原请求超时与重试后 HTTP 200。过渡期间的参数用于在旧 Staging 与候选 Release 并存时选择新诊断断言。
+
+德州和拼三张连接恢复也可以定向执行。从仓库根目录按现有本机测试池租约、Staging 准备方式和固定 Release 运行：
+
+```sh
+CLRN_ASSERT_PROXY_DIAGNOSTICS=1 node scripts/with-release-web-server.mjs node scripts/with-test-account.mjs -- sh -c \
+  'node --import tsx visual/src/captureAuthState.ts && npx playwright test --config visual/playwright.config.ts connection-recovery.spec.ts'
+```
+
+为该命令指定独立、受保护的 `VISUAL_AUTH_STATE_PATH`，运行后删除该认证文件。每个用例创建并清理自己的测试房，
+在真实房间就绪后关闭本用例已建立的游戏 WebSocket，随后放行所有恢复连接。真实 Staging 订阅、房间状态及画面都需要恢复。
+原始录像和前后截图由本次 Playwright 输出保留，连接事件另外附到同一用例。

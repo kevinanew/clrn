@@ -23,6 +23,8 @@ test('应用选线和订阅事件的逻辑节点、重试关联及状态在重�
   assert.deepEqual(diagnosticFields({ event: 'connection.room-state', path: '/v10/texas_holdem/room/:value' }),
     { event: 'connection.room-state', path: '/v10/texas_holdem/room/:value' });
   assert.deepEqual(diagnosticFields({ event: 'connection.exit-requested' }), { event: 'connection.exit-requested' });
+  assert.deepEqual(diagnosticFields({ event: 'selection.joined', parentOperationId: 'operation-9' }),
+    { event: 'selection.joined', parentOperationId: 'operation-9' });
 });
 
 test('关联和错误字段拒绝任意文本和超界值，仅保留安全请求模板', /** 不允许添加诊断字段后绕过脱敏。 */ () => {
